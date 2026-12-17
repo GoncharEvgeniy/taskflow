@@ -1,0 +1,19 @@
+# Build output
+target/
+node_modules/
+dist/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# IDEs
+.idea/
+*.iml
+
+# Claude Code: personal settings stay local, .claude/ itself is committed
+.claude/settings.local.json
+
+# OS
+Thumbs.db
