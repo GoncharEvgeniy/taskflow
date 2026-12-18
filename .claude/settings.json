@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./mvnw.cmd verify)",
+      "Bash(npm test:*)",
+      "Bash(npm run lint)",
+      "Bash(git status)",
+      "Bash(git diff:*)"
+    ],
+    "deny": ["Read(./.env)", "Read(./**/.env)"]
+  }
+}
