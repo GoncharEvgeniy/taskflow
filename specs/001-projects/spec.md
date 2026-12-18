@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft
+**Status**: Approved (2026-12-19)
 
 **Input**: User description: "A user can create, list, rename and delete projects. A project has a name (1-100 chars, unique per user) and a description. Deleting a project deletes its tasks after confirmation. Empty state shows a "Create your first project" prompt. Login arrives in feature 004; until then the app has one default user who owns every project. Tasks arrive in feature 002; this feature only defines the delete rule. Number acceptance criteria AC-001-01, AC-001-02 and so on, written as Given/When/Then."
 
@@ -41,6 +41,7 @@ A user opens TaskFlow and sees their projects. If they have none, the app invite
 - **AC-001-29**: **Given** a project's description takes up more than two lines in the list, **When** the user opens the list, **Then** only the first two lines are shown, with a "Show more" control that expands the full description, including its line breaks, and a "Show less" control that shortens it again.
 - **AC-001-30**: **Given** a project's description fits in two lines or is missing, **When** the user opens the list, **Then** no "Show more" control is shown for that project.
 - **AC-001-31**: **Given** a project's description contains formatting code such as `<b>text</b>`, **When** the user views it in the list, **Then** it appears exactly as typed and is not applied as formatting.
+- **AC-001-32**: **Given** the project list is still loading, **When** the user opens it, **Then** they see a loading message, not the "Create your first project" prompt.
 
 ---
 
@@ -96,13 +97,13 @@ A user removes a project they no longer need. Because deletion is permanent and 
 ### Functional Requirements
 
 - **FR-001**: Users MUST be able to create a project with a name and an optional description. (AC-001-03, AC-001-04, AC-001-10)
-- **FR-002**: The system MUST remove leading and trailing spaces from a project name before checking and saving it. (AC-001-05, AC-001-08)
+- **FR-002**: The system MUST remove leading and trailing whitespace (spaces of any kind, tabs and line breaks) from a project name before checking and saving it. (AC-001-05, AC-001-08)
 - **FR-003**: The system MUST reject a project name that is shorter than 1 or longer than 100 characters, on both create and rename. (AC-001-05, AC-001-06, AC-001-07, AC-001-12)
 - **FR-004**: The system MUST reject a project name that another project of the same user already has, ignoring upper and lower case, on both create and rename. (AC-001-08, AC-001-13, AC-001-14, AC-001-20, AC-001-22)
 - **FR-005**: The system MUST reject a description longer than 1,000 characters, on both create and edit. (AC-001-09, AC-001-27)
 - **FR-006**: Users MUST be able to see all projects they own, with name and description, most recently created first, in a single list without paging. The system MUST NOT limit how many projects a user can have. (AC-001-02)
 - **FR-013**: The system MUST treat descriptions as plain text and keep their line breaks. The list MUST shorten a description longer than two lines and let the user expand and shorten it in place. (AC-001-29, AC-001-30, AC-001-31)
-- **FR-007**: The system MUST show a "Create your first project" prompt when, and only when, the list has loaded and the user has no projects. (AC-001-01, AC-001-02, AC-001-19, AC-001-23)
+- **FR-007**: The system MUST show a "Create your first project" prompt when, and only when, the list has loaded and the user has no projects. (AC-001-01, AC-001-02, AC-001-19, AC-001-23, AC-001-32)
 - **FR-008**: Users MUST be able to change the name, the description or both of a project they own, including removing the description, without changing anything else about it. If the same project is edited more than once at the same time, the last save wins. (AC-001-11, AC-001-15, AC-001-25, AC-001-26, AC-001-28)
 - **FR-009**: Users MUST be able to permanently delete a project they own, and the app MUST ask for confirmation first. (AC-001-16, AC-001-17, AC-001-18)
 - **FR-010**: Every project MUST belong to exactly one user. Until feature 004 adds login, that user is a single default user who exists without any setup by the person using the app. (AC-001-02, AC-001-03)
@@ -134,6 +135,7 @@ Tasks do not exist yet, so this feature delivers only the confirmation wording (
 
 - **The description can be edited after creation.** The original request listed only rename; the user added this on 2026-12-19.
 - **Description is optional and limited to 1,000 characters.** The request gives no limit.
+- **A character is one Unicode code point.** A simple emoji counts as one; combined emoji, such as flags, count as more.
 - **Name uniqueness ignores case and surrounding spaces**, because names that differ only in those ways look like duplicates to a user.
 - **The list is ordered most recently created first**, so a new project is immediately visible.
 - **Deletion is permanent.** There is no undo, trash or archive.
