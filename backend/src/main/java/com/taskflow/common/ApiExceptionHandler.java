@@ -1,5 +1,6 @@
 package com.taskflow.common;
 
+import com.taskflow.project.ProjectNameTakenException;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "The request is not valid.");
         problem.setProperty("errors", errors);
         return handleExceptionInternal(ex, problem, headers, status, request);
+    }
+
+    @ExceptionHandler(ProjectNameTakenException.class)
+    ResponseEntity<Object> handleNameTaken(ProjectNameTakenException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Name is already in use.");
+        problem.setProperty("errors", List.of(new FieldProblem("name", "Name is already in use")));
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.CONFLICT, request);
     }
 
     @ExceptionHandler(Exception.class)
