@@ -19,6 +19,8 @@
     <properties>
         <java.version>25</java.version>
         <springdoc.version>3.3.0</springdoc.version>
+        <!-- Test JVMs run in UTC, like the containers. Windows can report "Europe/Kiev", which postgres:18 rejects. -->
+        <argLine>-Duser.timezone=UTC</argLine>
     </properties>
 
     <dependencies>

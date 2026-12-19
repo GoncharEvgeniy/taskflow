@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    # TaskFlowApplication stops the startup if any of these is not set.
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      # Flyway owns the schema.
+      ddl-auto: validate
