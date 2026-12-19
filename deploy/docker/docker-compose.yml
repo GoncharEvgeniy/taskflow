@@ -1,0 +1,17 @@
+name: taskflow
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: taskflow
+      POSTGRES_USER: taskflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?must be set, copy deploy/docker/.env.example to deploy/docker/.env and choose a password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 keeps its data in a versioned folder below this path, so do not mount .../data.
+      - postgres-data:/var/lib/postgresql
+
+volumes:
+  postgres-data:
