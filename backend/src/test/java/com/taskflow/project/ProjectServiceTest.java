@@ -1,0 +1,115 @@
+package com.taskflow.project;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.taskflow.user.CurrentUser;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.stream.Stream;
+import org.hibernate.exception.ConstraintViolationException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+
+@ExtendWith(MockitoExtension.class)
+class ProjectServiceTest {
+
+    // Not the default user's id, so a hard-coded 1 in the service would fail.
+    private static final long USER_ID = 7;
+
+    @Mock
+    private ProjectRepository repository;
+
+    @Mock
+    private CurrentUser currentUser;
+
+    private ProjectService service;
+
+    @BeforeEach
+    void setUp() {
+        when(currentUser.id()).thenReturn(USER_ID);
+        service = new ProjectService(repository, currentUser);
+    }
+
+    @Test
+    @DisplayName("AC-001-02: listing returns the current user's projects in the repository's order")
+    void listsCurrentUsersProjects() {
+        Project newer = new Project(USER_ID, "Newer", null, Instant.parse("2026-01-02T10:00:00Z"));
+        Project older = new Project(USER_ID, "Older", null, Instant.parse("2026-01-01T10:00:00Z"));
+        when(repository.findByOwnerIdOrderByCreatedAtDescIdDesc(USER_ID)).thenReturn(List.of(newer, older));
+
+        assertThat(service.list()).containsExactly(newer, older);
+    }
+
+    @Test
+    @DisplayName("AC-001-03: creating saves the owner, name, description and creation time")
+    void createsProject() {
+        Project stored = new Project(USER_ID, "Website", "New company site", Instant.now());
+        when(repository.saveAndFlush(any())).thenReturn(stored);
+        // PostgreSQL keeps microseconds, so a finer time would change between the create and the next read.
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+        Project result = service.create(new ProjectRequest("Website", "New company site"));
+
+        Instant after = Instant.now();
+        ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
+        verify(repository).saveAndFlush(captor.capture());
+        Project saved = captor.getValue();
+        assertThat(saved.getOwnerId()).isEqualTo(USER_ID);
+        assertThat(saved.getName()).isEqualTo("Website");
+        assertThat(saved.getDescription()).isEqualTo("New company site");
+        assertThat(saved.getCreatedAt())
+                .isBetween(before, after)
+                .isEqualTo(saved.getCreatedAt().truncatedTo(ChronoUnit.MICROS));
+        assertThat(result).isSameAs(stored);
+    }
+
+    @Test
+    @DisplayName("AC-001-08: a violation of the name index is reported as a taken name")
+    void reportsTakenName() {
+        DataIntegrityViolationException violation = violationOf("project_owner_name_uq");
+        when(repository.saveAndFlush(any())).thenThrow(violation);
+
+        assertThatThrownBy(() -> service.create(new ProjectRequest("Website", null)))
+                .isInstanceOf(ProjectNameTakenException.class)
+                .hasCause(violation);
+    }
+
+    @ParameterizedTest
+    @MethodSource("otherDatabaseErrors")
+    @DisplayName("AC-001-24: any other database error is passed on, not reported as a taken name")
+    void passesOnOtherDatabaseErrors(DataAccessException error) {
+        when(repository.saveAndFlush(any())).thenThrow(error);
+
+        assertThatThrownBy(() -> service.create(new ProjectRequest("Website", null))).isSameAs(error);
+    }
+
+    static Stream<DataAccessException> otherDatabaseErrors() {
+        return Stream.of(
+                violationOf("project_owner_id_fkey"),
+                violationOf(null),
+                new DataIntegrityViolationException("No constraint details"),
+                new DataAccessResourceFailureException("Connection lost"));
+    }
+
+    /** The same exceptions that Spring and Hibernate raise when PostgreSQL refuses a row. */
+    private static DataIntegrityViolationException violationOf(String constraintName) {
+        return new DataIntegrityViolationException(
+                "Refused", new ConstraintViolationException("Refused", new SQLException(), constraintName));
+    }
+}
