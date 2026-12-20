@@ -1,3 +1,6 @@
 # Local settings and secrets
 config/
 .env
+
+# Build output
+target/
