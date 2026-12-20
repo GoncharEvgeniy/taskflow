@@ -4,6 +4,10 @@ package com.taskflow.project;
 public class ProjectNotFoundException extends RuntimeException {
 
     public ProjectNotFoundException() {
-        super("This project no longer exists");
+        this(null);
+    }
+
+    public ProjectNotFoundException(Throwable cause) {
+        super("This project no longer exists", cause);
     }
 }

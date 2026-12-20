@@ -11,7 +11,7 @@ public record ProjectRequest(
         @Schema(maxLength = 100, description = "Trimmed before it is checked. Unique per user, ignoring case.")
         @NotEmpty(message = "Name is required")
         @CodePointLength(max = 100, message = "Name must be at most 100 characters")
-        @Pattern(regexp = NO_NUL, message = UNSUPPORTED_CHARACTER)
+        @Pattern(regexp = STORABLE, message = UNSUPPORTED_CHARACTER)
         String name,
 
         @Schema(
@@ -19,11 +19,11 @@ public record ProjectRequest(
                 maxLength = 1000,
                 description = "Plain text; line breaks are kept.")
         @CodePointLength(max = 1000, message = "Description must be at most 1,000 characters")
-        @Pattern(regexp = NO_NUL, message = UNSUPPORTED_CHARACTER)
+        @Pattern(regexp = STORABLE, message = UNSUPPORTED_CHARACTER)
         String description) {
 
-    // PostgreSQL cannot store the NUL character.
-    private static final String NO_NUL = "[^\\x00]*";
+    // PostgreSQL cannot store the NUL character, and its driver turns half of an emoji (a lone surrogate) into "?".
+    private static final String STORABLE = "[^\\x00\\p{Cs}]*";
     private static final String UNSUPPORTED_CHARACTER = "Contains an unsupported character";
 
     // The frontend uses the same set. strip() and trim() would keep non-breaking spaces.

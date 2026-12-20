@@ -23,11 +23,14 @@ Versions were checked on Maven Central, the npm registry and Docker Hub on this 
 
 ## 3. Unique names
 
-- **Decision**: A unique index on owner and `lower(name COLLATE pg_c_utf8)`. The service saves and flushes, then turns a violation of that named index into "name already in use".
+- **Decision**: A unique index on owner and `casefold(lower(name COLLATE pg_c_utf8))`. The service saves and flushes, then turns a violation of that named index into "name already in use".
 - **Rationale**: Only the database can guarantee one winner when two requests arrive together (AC-001-22). Using it as the only check leaves one code path instead of two. The `pg_c_utf8` collation, built into PostgreSQL, gives the same result whatever locale the server runs with, including for non-English letters.
+- **Simultaneous renames**: An update first locks the owner's `app_user` row, so updates of one owner's projects run one after the other. Otherwise, two projects renamed to each other's names at the same time would wait for each other, and PostgreSQL would cancel one with a deadlock error instead of "already in use".
 - **Alternatives considered**:
   - Checking in the service first: needs the index anyway, so it adds a query and a second path.
   - A separate lower-case column: more data to keep in step.
+  - `lower()` or `casefold()` alone: `lower()` keeps "ΟΔΟΣ" and "οδος" apart, and `casefold()` keeps "İstanbul" and "istanbul" apart. Together they match both.
+  - Retrying an update after a deadlock: PostgreSQL takes a second to detect one, and the retry needs a clean Hibernate session.
   - The `citext` extension: needs an extension installed and depends on the server locale.
 
 ## 4. Trimming and length limits
@@ -36,7 +39,7 @@ Versions were checked on Maven Central, the npm registry and Docker Hub on this 
 - **Rationale**: Trimming before validation is what FR-002 asks for. `maxlength` would silently cut pasted text instead of showing the error that AC-001-07 and AC-001-09 require.
 - **Counting**: Both sides count code points, as PostgreSQL does: `@CodePointLength` in Java and `[...text].length` in JavaScript. `@Size` and `.length` would count most emoji as two.
 - **Trimming**: Both sides remove `[\t-\r\p{Z}]` from each end, and use the same rule to decide whether a description is blank. The built-in `strip()` and `trim()` differ on non-breaking spaces.
-- **Control characters**: PostgreSQL cannot store the NUL character, so a name or description containing it is rejected as invalid (400) rather than failing with a 500.
+- **Characters that cannot be stored**: PostgreSQL cannot store the NUL character, and its driver would silently turn half of an emoji (an unpaired surrogate) into "?". A name or description containing either is rejected as invalid (400).
 
 ## 5. API shape
 

@@ -39,10 +39,10 @@ class OpenApiIT {
     private static final Set<String> WORDING = Set.of("summary", "description", "example", "examples");
 
     /**
-     * springdoc copies this from the "no NUL character" rule, which the contract leaves out. A JSON Schema pattern may
-     * match any part of the text, so this one accepts everything and the two documents still mean the same.
+     * springdoc copies this from the rule for characters that cannot be stored, which the contract leaves out. A JSON
+     * Schema pattern may match any part of the text, so this one accepts everything and both documents mean the same.
      */
-    private static final String NO_NUL_PATTERN = "[^\\x00]*";
+    private static final String STORABLE_PATTERN = "[^\\x00\\p{Cs}]*";
 
     @Autowired
     private MockMvc mockMvc;
@@ -148,7 +148,7 @@ class OpenApiIT {
 
     private static boolean hasNoEffect(String key, Object value) {
         // "simple" is the only style OpenAPI allows for a header, and the default when it is left out.
-        return (key.equals("pattern") && NO_NUL_PATTERN.equals(value))
+        return (key.equals("pattern") && STORABLE_PATTERN.equals(value))
                 || (key.equals("style") && "simple".equals(value));
     }
 

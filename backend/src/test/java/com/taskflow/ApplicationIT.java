@@ -47,7 +47,7 @@ class ApplicationIT {
     }
 
     @ParameterizedTest(name = "{0} / {1}")
-    @CsvSource({"Website, website", "Überblick, ÜBERBLICK", "Проект, ПРОЕКТ"})
+    @CsvSource({"Website, website", "Überblick, ÜBERBLICK", "Проект, ПРОЕКТ", "ΟΔΟΣ, οδος", "İstanbul, istanbul"})
     @DisplayName("AC-001-08: the same owner cannot have two names that differ only in case")
     void rejectsSameNameForSameOwner(String name, String sameNameInOtherCase) {
         insertProject(DEFAULT_USER_ID, name);
@@ -58,7 +58,7 @@ class ApplicationIT {
     }
 
     @ParameterizedTest(name = "{0} / {1}")
-    @CsvSource({"Website, website", "Überblick, ÜBERBLICK", "Проект, ПРОЕКТ"})
+    @CsvSource({"Website, website", "Überblick, ÜBERBLICK", "Проект, ПРОЕКТ", "ΟΔΟΣ, οδος", "İstanbul, istanbul"})
     @DisplayName("AC-001-08: another owner can use the same name")
     void acceptsSameNameForAnotherOwner(String name, String sameNameInOtherCase) {
         // An explicit id, because a rollback does not return generated ids and createsDefaultUser expects id 2.

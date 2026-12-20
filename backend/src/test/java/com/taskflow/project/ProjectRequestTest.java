@@ -120,6 +120,14 @@ class ProjectRequestTest {
                 .containsExactly("description: Contains an unsupported character");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\uD83D", "\uDE00", "a\uD83Db", "\uDE00\uD83D"})
+    @DisplayName("T011: half of an emoji is rejected, because PostgreSQL would store it as a question mark")
+    void rejectsUnpairedSurrogates(String text) {
+        assertThat(errorsForName(text)).containsExactly("name: Contains an unsupported character");
+        assertThat(errorsForDescription(text)).containsExactly("description: Contains an unsupported character");
+    }
+
     private static List<String> errorsForName(String name) {
         return errors(new ProjectRequest(name, null));
     }

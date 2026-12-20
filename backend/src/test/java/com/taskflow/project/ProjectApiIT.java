@@ -24,6 +24,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
@@ -39,6 +41,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Not transactional, so that every request commits as it does in production. */
@@ -59,6 +63,9 @@ class ProjectApiIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** Other test classes can share this database. */
     @AfterEach
@@ -174,17 +181,9 @@ class ProjectApiIT {
     @RepeatedTest(5)
     @DisplayName("AC-001-22: of two simultaneous creates with one name, one gives 201 and the other 409")
     void createsOnlyOneOfTwoSimultaneous() throws Exception {
-        CyclicBarrier start = new CyclicBarrier(2);
-        Callable<Integer> request = () -> {
-            start.await(10, TimeUnit.SECONDS);
-            return create("Website", null).andReturn().getResponse().getStatus();
-        };
+        Callable<ResultActions> request = () -> create("Website", null);
 
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<Integer> first = executor.submit(request);
-            Future<Integer> second = executor.submit(request);
-            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(201, 409);
-        }
+        assertThat(statusesOfSimultaneous(request, request)).containsExactlyInAnyOrder(201, 409);
 
         list().andExpect(jsonPath("$").value(hasSize(1)));
     }
@@ -245,6 +244,20 @@ class ProjectApiIT {
         expectFieldError(update(id, "website", "Changed"),
                 409, "Name is already in use.", "name", "Name is already in use");
 
+        assertThat(listBody()).isEqualTo(before);
+    }
+
+    @RepeatedTest(20)
+    @DisplayName("AC-001-13: two projects renamed to each other's names at the same time both give 409")
+    void rejectsSimultaneousSwapOfNames() throws Exception {
+        long website = createAndGetId("Website", null);
+        long mobile = createAndGetId("Mobile", null);
+        String before = listBody();
+
+        List<Integer> statuses = statusesOfSimultaneous(
+                () -> update(website, "Mobile", null), () -> update(mobile, "Website", null));
+
+        assertThat(statuses).containsExactly(409, 409);
         assertThat(listBody()).isEqualTo(before);
     }
 
@@ -375,6 +388,67 @@ class ProjectApiIT {
         expectNotFound(delete(id));
 
         assertThat(jdbc.queryForObject("select count(*) from project where id = ?", Integer.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("AC-001-21: updating a project while another request deletes it gives 404")
+    void reportsProjectDeletedDuringUpdate() throws Exception {
+        long id = createAndGetId("Website", null);
+
+        expectNotFound(whileBeingDeleted(id, () -> update(id, "Renamed", null)));
+    }
+
+    @Test
+    @DisplayName("AC-001-21: deleting a project while another request deletes it gives 404")
+    void reportsProjectDeletedDuringDelete() throws Exception {
+        long id = createAndGetId("Website", null);
+
+        expectNotFound(whileBeingDeleted(id, () -> delete(id)));
+    }
+
+    @Test
+    @DisplayName("T011: half of an emoji gives 400 and creates nothing")
+    void rejectsUnpairedSurrogate() throws Exception {
+        ResultActions result = mockMvc.perform(post(PROJECTS).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name": "\\ud83d"}"""));
+
+        expectFieldError(result, 400, "The request is not valid.", "name", "Contains an unsupported character");
+        list().andExpect(jsonPath("$").value(hasSize(0)));
+    }
+
+    private static List<Integer> statusesOfSimultaneous(
+            Callable<ResultActions> first, Callable<ResultActions> second) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            List<Future<Integer>> statuses = Stream.of(first, second)
+                    .map(request -> executor.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        return request.call().andReturn().getResponse().getStatus();
+                    }))
+                    .toList();
+            return List.of(statuses.get(0).get(), statuses.get(1).get());
+        }
+    }
+
+    /** Deletes the project, but commits only once the request has found the project and waits for its row. */
+    private ResultActions whileBeingDeleted(long id, Callable<ResultActions> request) throws Exception {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<ResultActions> response = new TransactionTemplate(transactionManager).execute(status -> {
+                jdbc.update("delete from project where id = ?", id);
+                Future<ResultActions> started = executor.submit(request);
+                waitForBlockedRequest();
+                return started;
+            });
+            return response.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private void waitForBlockedRequest() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!jdbc.queryForObject("select exists (select from pg_locks where not granted)", Boolean.class)) {
+            assertThat(System.nanoTime() - deadline).as("the request should wait for the deleted row").isNegative();
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
     }
 
     private ResultActions list() throws Exception {

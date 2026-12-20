@@ -6,7 +6,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProjectService {
@@ -31,14 +33,28 @@ public class ProjectService {
         return save(new Project(currentUser.id(), request.name(), request.description(), createdAt));
     }
 
+    /** Transactional, so that the lock on the owner is kept until the new name is saved. */
+    @Transactional
     public Project update(long id, ProjectRequest request) {
+        repository.lockOwner(currentUser.id());
         Project project = find(id);
         project.update(request.name(), request.description());
-        return save(project);
+        try {
+            return save(project);
+        } catch (OptimisticLockingFailureException ex) {
+            // Another request deleted the project after it was found.
+            throw new ProjectNotFoundException(ex);
+        }
     }
 
     public void delete(long id) {
-        repository.delete(find(id));
+        Project project = find(id);
+        try {
+            repository.delete(project);
+        } catch (OptimisticLockingFailureException ex) {
+            // Another request deleted the project after it was found.
+            throw new ProjectNotFoundException(ex);
+        }
     }
 
     private Project find(long id) {

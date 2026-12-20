@@ -1,6 +1,6 @@
 # Data Model: Projects
 
-**Plan**: [plan.md](./plan.md) | **Migration**: `V1__create_app_user_and_project.sql`
+**Plan**: [plan.md](./plan.md) | **Migrations**: `V1__create_app_user_and_project.sql`, `V2__compare_project_names_with_casefold.sql`
 
 ## app_user
 
@@ -22,7 +22,7 @@ The backend has no entity for this table yet, because nothing reads it. `Current
 | `description` | `varchar(1000)` | Optional; null means no description |
 | `created_at` | `timestamptz` | Required, set once by the backend on creation |
 
-**Unique index** `project_owner_name_uq` on `(owner_id, lower(name COLLATE pg_c_utf8))`. It also serves lookups by owner, so no other index is needed.
+**Unique index** `project_owner_name_uq` on `(owner_id, casefold(lower(name COLLATE pg_c_utf8)))`. It also serves lookups by owner, so no other index is needed.
 
 The database check that `name` is not empty is a safety net. Users see errors from the request validation below.
 
@@ -41,7 +41,7 @@ Applied to both create and update, after cleaning the input.
 | `name` | Same | At most 100 characters | Name must be at most 100 characters | FR-003 |
 | `name` | Same | Not used by another project of the same owner, ignoring case | Name is already in use | FR-004 |
 | `description` | Blank becomes null; otherwise kept as typed | At most 1,000 characters | Description must be at most 1,000 characters | FR-005, FR-013 |
-| Both | None | No NUL character | Contains an unsupported character | Research, section 4 |
+| Both | None | No NUL character or unpaired surrogate | Contains an unsupported character | Research, section 4 |
 
 ## Queries
 
@@ -51,6 +51,7 @@ Every query includes the owner, so another user's project is treated as missing.
 |-----------|-----------|
 | List | By owner, ordered by `created_at` then `id`, both descending |
 | Find for update or delete | By `id` and owner; missing gives "not found" |
+| Lock before an update | The owner's `app_user` row, until the transaction ends (research.md, section 3) |
 
 ## Lifecycle
 

@@ -3,6 +3,8 @@ package com.taskflow.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,11 +24,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class ProjectServiceTest {
@@ -140,6 +144,20 @@ class ProjectServiceTest {
     }
 
     @Test
+    @DisplayName("AC-001-13: updates of one owner's projects wait for each other, so that they cannot deadlock")
+    void locksOwnerBeforeUpdating() {
+        Project project = existingProject();
+        when(repository.saveAndFlush(project)).thenReturn(project);
+
+        service.update(PROJECT_ID, new ProjectRequest("Web shop", null));
+
+        InOrder order = inOrder(repository);
+        order.verify(repository).lockOwner(USER_ID);
+        order.verify(repository).findByIdAndOwnerId(PROJECT_ID, USER_ID);
+        order.verify(repository).saveAndFlush(project);
+    }
+
+    @Test
     @DisplayName("AC-001-21: updating a missing project or another owner's project is reported as not found")
     void reportsMissingProjectOnUpdate() {
         // The query includes the owner, so both cases look the same to the service: nothing is found.
@@ -149,6 +167,18 @@ class ProjectServiceTest {
                 .isInstanceOf(ProjectNotFoundException.class);
 
         verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("AC-001-21: a project deleted while it is being updated is reported as not found")
+    void reportsProjectDeletedDuringUpdate() {
+        Project project = existingProject();
+        OptimisticLockingFailureException error = new OptimisticLockingFailureException("No row was updated");
+        when(repository.saveAndFlush(project)).thenThrow(error);
+
+        assertThatThrownBy(() -> service.update(PROJECT_ID, new ProjectRequest("Web shop", null)))
+                .isInstanceOf(ProjectNotFoundException.class)
+                .hasCause(error);
     }
 
     @Test
@@ -196,6 +226,18 @@ class ProjectServiceTest {
         assertThatThrownBy(() -> service.delete(PROJECT_ID)).isInstanceOf(ProjectNotFoundException.class);
 
         verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("AC-001-21: a project deleted by another request at the same time is reported as not found")
+    void reportsProjectDeletedDuringDelete() {
+        Project project = existingProject();
+        OptimisticLockingFailureException error = new OptimisticLockingFailureException("No row was deleted");
+        doThrow(error).when(repository).delete(project);
+
+        assertThatThrownBy(() -> service.delete(PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class)
+                .hasCause(error);
     }
 
     /** A stored project that the repository finds only for the current user. */
