@@ -1,12 +1,22 @@
 import { useState } from 'react'
 import { ProjectDescription } from './ProjectDescription'
 import { ProjectForm } from './ProjectForm'
-import { useCreateProject, useProjects } from './projectsApi'
+import {
+  isProjectGone,
+  useCreateProject,
+  useProjects,
+  useUpdateProject,
+  type ProjectResponse,
+} from './projectsApi'
 
 export function ProjectsPage() {
   const { data: projects, error, isPending, refetch } = useProjects()
   const createProject = useCreateProject()
+  const updateProject = useUpdateProject()
   const [isCreating, setIsCreating] = useState(false)
+  const [editedProject, setEditedProject] = useState<ProjectResponse>()
+  /** Why the last action closed its form without being done. */
+  const [notice, setNotice] = useState<string>()
 
   return (
     <main>
@@ -20,10 +30,17 @@ export function ProjectsPage() {
           </button>
         </div>
       )}
+      {notice && <p role="alert">{notice}</p>}
       {projects && (
         <>
           {/* One button for both cases, so focus can return to it after the first project is created. */}
-          <button type="button" onClick={() => setIsCreating(true)}>
+          <button
+            type="button"
+            onClick={() => {
+              setNotice(undefined)
+              setIsCreating(true)
+            }}
+          >
             {projects.length === 0 && !error ? 'Create your first project' : 'New project'}
           </button>
           <ul className="project-list">
@@ -31,6 +48,16 @@ export function ProjectsPage() {
               <li key={project.id}>
                 <h2>{project.name}</h2>
                 <ProjectDescription description={project.description} />
+                <button
+                  type="button"
+                  aria-label={`Edit ${project.name}`}
+                  onClick={() => {
+                    setNotice(undefined)
+                    setEditedProject(project)
+                  }}
+                >
+                  Edit
+                </button>
               </li>
             ))}
           </ul>
@@ -38,6 +65,21 @@ export function ProjectsPage() {
       )}
       {isCreating && (
         <ProjectForm onSubmit={createProject.mutateAsync} onClose={() => setIsCreating(false)} />
+      )}
+      {editedProject && (
+        <ProjectForm
+          project={editedProject}
+          onSubmit={async (project) => {
+            try {
+              await updateProject.mutateAsync({ id: editedProject.id, project })
+            } catch (error) {
+              // Nothing is left to edit, so let the form close and explain why on the page.
+              if (!isProjectGone(error)) throw error
+              setNotice(error.message)
+            }
+          }}
+          onClose={() => setEditedProject(undefined)}
+        />
       )}
     </main>
   )

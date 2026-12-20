@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
 import { ProjectForm } from './ProjectForm'
 
-type OnSubmit = Parameters<typeof ProjectForm>[0]['onSubmit']
+type FormProps = Parameters<typeof ProjectForm>[0]
+type OnSubmit = FormProps['onSubmit']
 
 const NAME_REQUIRED = 'Name is required'
 const NAME_TOO_LONG = 'Name must be at most 100 characters'
@@ -14,17 +15,21 @@ const UNSUPPORTED_CHARACTER = 'Contains an unsupported character'
 const nameField = () => screen.getByRole('textbox', { name: 'Name' })
 const descriptionField = () => screen.getByRole('textbox', { name: 'Description (optional)' })
 
-function openForm(onSubmit = vi.fn<OnSubmit>().mockResolvedValue(undefined)) {
+function openForm(
+  onSubmit = vi.fn<OnSubmit>().mockResolvedValue(undefined),
+  project?: FormProps['project'],
+) {
   const user = userEvent.setup()
   const onClose = vi.fn<() => void>()
-  render(<ProjectForm onSubmit={onSubmit} onClose={onClose} />)
+  render(<ProjectForm project={project} onSubmit={onSubmit} onClose={onClose} />)
 
   // Pasting is fast for long text, and would be cut short if a field had a maxlength.
   async function fillIn(field: HTMLElement, text: string) {
     await user.clear(field)
     if (text) await user.paste(text)
   }
-  const submit = () => user.click(screen.getByRole('button', { name: 'Create' }))
+  const submit = () =>
+    user.click(screen.getByRole('button', { name: project ? 'Save' : 'Create' }))
 
   return { user, onSubmit, onClose, fillIn, submit }
 }
@@ -188,5 +193,109 @@ describe('ProjectForm for create', () => {
 
     expect(onClose).toHaveBeenCalledOnce()
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('ProjectForm for edit', () => {
+  const website = { name: 'Website', description: 'First line\nSecond line' }
+  const openEditForm = (onSubmit?: Parameters<typeof openForm>[0]) => openForm(onSubmit, website)
+
+  it('AC-001-15: it opens with the current values, and cancel sends nothing', async () => {
+    const { user, onSubmit, onClose, fillIn } = openEditForm()
+
+    expect(screen.getByRole('dialog', { name: 'Edit project' })).toBeInTheDocument()
+    expect(nameField()).toHaveValue('Website')
+    expect(descriptionField()).toHaveValue('First line\nSecond line')
+
+    await fillIn(nameField(), 'Shop')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('AC-001-15: a project without a description opens with an empty field', () => {
+    openForm(undefined, { name: 'Website', description: null })
+
+    expect(screen.getByRole('dialog', { name: 'Edit project' })).toBeInTheDocument()
+    expect(descriptionField()).toHaveValue('')
+  })
+
+  it('AC-001-11: a new name is sent with the unchanged description, and the form closes', async () => {
+    const { onSubmit, onClose, fillIn, submit } = openEditForm()
+
+    await fillIn(nameField(), 'Shop')
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ ...website, name: 'Shop' })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['an empty name', '', NAME_REQUIRED],
+    ['a name of only spaces', '   ', NAME_REQUIRED],
+    ['a name of 101 characters', 'a'.repeat(101), NAME_TOO_LONG],
+  ])('AC-001-12: %s is rejected', async (_case, name, message) => {
+    const { onSubmit, onClose, fillIn, submit } = openEditForm()
+
+    await fillIn(nameField(), name)
+    await submit()
+
+    expect(nameField()).toBeInvalid()
+    expect(nameField()).toHaveAccessibleDescription(message)
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('AC-001-13: a taken name shows the error beside the name', async () => {
+    const taken = new ApiError('Name is already in use.', 409, [
+      { field: 'name', message: 'Name is already in use' },
+    ])
+    const { onClose, fillIn, submit } = openEditForm(vi.fn<OnSubmit>().mockRejectedValue(taken))
+
+    await fillIn(nameField(), 'mobile')
+    await submit()
+
+    expect(nameField()).toBeInvalid()
+    expect(nameField()).toHaveAccessibleDescription('Name is already in use')
+    expect(nameField()).toHaveValue('mobile')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('AC-001-26: a cleared description is sent as none', async () => {
+    const { onSubmit, fillIn, submit } = openEditForm()
+
+    await fillIn(descriptionField(), '')
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: 'Website', description: null })
+  })
+
+  it('AC-001-27: a description of 1,001 characters is rejected', async () => {
+    const { onSubmit, onClose, fillIn, submit } = openEditForm()
+
+    await fillIn(descriptionField(), 'a'.repeat(1001))
+    await submit()
+
+    expect(descriptionField()).toBeInvalid()
+    expect(descriptionField()).toHaveAccessibleDescription(DESCRIPTION_TOO_LONG)
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('AC-001-24: an unexpected failure shows a message and keeps the text', async () => {
+    const message = 'Something went wrong. Please try again.'
+    const { onClose, fillIn, submit } = openEditForm(
+      vi.fn<OnSubmit>().mockRejectedValue(new ApiError(message, 500)),
+    )
+
+    await fillIn(nameField(), 'Shop')
+    await fillIn(descriptionField(), 'Sells things')
+    await submit()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(nameField()).toHaveValue('Shop')
+    expect(descriptionField()).toHaveValue('Sells things')
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

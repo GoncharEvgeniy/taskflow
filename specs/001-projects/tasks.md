@@ -109,10 +109,10 @@ If a new test passes straight away, find out why before going on. Name each test
 
 ### Frontend
 
-- [ ] T029 [P] [US2] Add failing edit tests to `frontend/src/projects/ProjectForm.test.tsx`: it opens with the current values, and cancel sends nothing (AC-001-15); invalid names show errors (AC-001-12); a 409 shows "Name is already in use" (AC-001-13); clearing the description sends none (AC-001-26); a long description shows an error (AC-001-27); an unexpected failure keeps the text (AC-001-24)
-- [ ] T030 [US2] Make T029 pass by adding edit mode to `frontend/src/projects/ProjectForm.tsx`
-- [ ] T031 [US2] Add failing edit tests to `frontend/src/projects/ProjectsPage.test.tsx`: each project has an edit button whose accessible name includes the project name (AC-001-11); the list shows a new name (AC-001-11) and a new description (AC-001-25) in the same position; cancel leaves the list unchanged (AC-001-15); a 404 shows "This project no longer exists" and removes it from the list (AC-001-21); an unexpected failure does not change the list (AC-001-24)
-- [ ] T032 [US2] Make T031 pass with update in `frontend/src/projects/projectsApi.ts` and an edit button for each project in `frontend/src/projects/ProjectsPage.tsx`, whose accessible name includes the project name
+- [X] T029 [P] [US2] Add failing edit tests to `frontend/src/projects/ProjectForm.test.tsx`: it opens with the current values, and cancel sends nothing (AC-001-15); invalid names show errors (AC-001-12); a 409 shows "Name is already in use" (AC-001-13); clearing the description sends none (AC-001-26); a long description shows an error (AC-001-27); an unexpected failure keeps the text (AC-001-24)
+- [X] T030 [US2] Make T029 pass by adding edit mode to `frontend/src/projects/ProjectForm.tsx`
+- [X] T031 [US2] Add failing edit tests to `frontend/src/projects/ProjectsPage.test.tsx`: each project has an edit button whose accessible name includes the project name (AC-001-11); the list shows a new name (AC-001-11) and a new description (AC-001-25) in the same position; cancel leaves the list unchanged (AC-001-15); a 404 shows "This project no longer exists" and removes it from the list (AC-001-21); an unexpected failure does not change the list (AC-001-24)
+- [X] T032 [US2] Make T031 pass with update in `frontend/src/projects/projectsApi.ts` and an edit button for each project in `frontend/src/projects/ProjectsPage.tsx`, whose accessible name includes the project name
 
 **Checkpoint**: User Stories 1 and 2 work and all tests pass
 

@@ -43,17 +43,19 @@ function toFormErrors({ message, fieldErrors }: ApiError): FormErrors {
 }
 
 interface ProjectFormProps {
+  /** The project to edit. Without one, the form creates a project. */
+  project?: ProjectRequest
   /** Saves the project. Must reject with an ApiError if that fails. */
   onSubmit: (project: ProjectRequest) => Promise<unknown>
   /** Called after a save, a cancel or the Escape key. */
   onClose: () => void
 }
 
-export function ProjectForm({ onSubmit, onClose }: ProjectFormProps) {
+export function ProjectForm({ project, onSubmit, onClose }: ProjectFormProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
+  const [name, setName] = useState(project?.name ?? '')
+  const [description, setDescription] = useState(project?.description ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
   const [isSaving, setIsSaving] = useState(false)
 
@@ -66,17 +68,17 @@ export function ProjectForm({ onSubmit, onClose }: ProjectFormProps) {
   async function save() {
     if (isSaving) return
 
-    const project = {
+    const cleaned = {
       name: trim(name),
       description: trim(description) === '' ? null : description,
     }
-    const invalid = validate(project)
+    const invalid = validate(cleaned)
     setErrors(invalid)
     if (invalid.name || invalid.description) return
 
     setIsSaving(true)
     try {
-      await onSubmit(project)
+      await onSubmit(cleaned)
     } catch (error) {
       setIsSaving(false)
       if (!(error instanceof ApiError)) throw error
@@ -89,7 +91,7 @@ export function ProjectForm({ onSubmit, onClose }: ProjectFormProps) {
 
   return (
     <dialog ref={dialogRef} aria-labelledby={`${id}-title`} onClose={onClose}>
-      <h2 id={`${id}-title`}>Create project</h2>
+      <h2 id={`${id}-title`}>{project ? 'Edit project' : 'Create project'}</h2>
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -119,7 +121,7 @@ export function ProjectForm({ onSubmit, onClose }: ProjectFormProps) {
           {errors.description && <p id={`${id}-description-error`}>{errors.description}</p>}
         </div>
         {errors.form && <p role="alert">{errors.form}</p>}
-        <button type="submit">Create</button>
+        <button type="submit">{project ? 'Save' : 'Create'}</button>
         <button type="button" onClick={() => dialogRef.current?.close()}>
           Cancel
         </button>

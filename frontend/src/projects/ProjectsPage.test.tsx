@@ -23,17 +23,31 @@ const mobile: Project = {
   createdAt: '2026-12-20T10:00:00Z',
 }
 
-// Keeps projects as the backend does: new ones go first.
+// Keeps projects as the backend does: new ones go first, and edited ones keep their place.
 function stubBackend(...projects: Project[]) {
-  const fetchMock = vi.fn<typeof fetch>().mockImplementation((_url, init) => {
-    if (init?.method !== 'POST') return Promise.resolve(Response.json(projects))
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation((url, init) => {
+    if (init?.method !== 'POST' && init?.method !== 'PUT') {
+      return Promise.resolve(Response.json(projects))
+    }
     const { name, description = null } = JSON.parse(init.body as string) as ProjectRequest
+    if (init.method === 'PUT') {
+      const index = projects.findIndex(({ id }) => url === `/api/v1/projects/${id}`)
+      projects[index] = { ...projects[index], name, description }
+      return Promise.resolve(Response.json(projects[index]))
+    }
     const created = { id: 10, name, description, createdAt: '2026-12-21T10:00:00Z' }
     projects.unshift(created)
     return Promise.resolve(Response.json(created, { status: 201 }))
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+function problem(status: number, detail: string) {
+  return Response.json(
+    { title: 'Problem', status, detail },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
 }
 
 function openApp(path = '/projects') {
@@ -170,5 +184,105 @@ describe('ProjectsPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Projects could not be loaded.')
     expect(promptButton()).not.toBeInTheDocument()
+  })
+})
+
+describe('ProjectsPage edit', () => {
+  const office: Project = { ...website, id: 3, name: 'Office', description: 'Plants and desks' }
+
+  async function openEditForm(name: string) {
+    const user = userEvent.setup()
+    openApp()
+    await user.click(await screen.findByRole('button', { name: `Edit ${name}` }))
+    return user
+  }
+
+  async function replaceText(user: ReturnType<typeof userEvent.setup>, field: string, text: string) {
+    const input = screen.getByRole('textbox', { name: field })
+    await user.clear(input)
+    await user.type(input, text)
+  }
+
+  it('AC-001-11: each project has an edit button that names it and opens its values', async () => {
+    stubBackend(mobile, website)
+    await openEditForm('Website')
+
+    expect(screen.getByRole('button', { name: 'Edit Mobile' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Edit project' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Website')
+    expect(screen.getByRole('textbox', { name: 'Description (optional)' })).toHaveValue(
+      'Our public site',
+    )
+  })
+
+  it('AC-001-11: a new name shows in the same position with the same description', async () => {
+    stubBackend(mobile, website, office)
+    const user = await openEditForm('Website')
+
+    await replaceText(user, 'Name', 'Shop')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('heading', { name: 'Shop' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(projectNames()).toEqual(['Mobile', 'Shop', 'Office'])
+    expect(screen.getByText('Our public site')).toBeInTheDocument()
+  })
+
+  it('AC-001-25: a new description shows in the same position with the same name', async () => {
+    stubBackend(mobile, website, office)
+    const user = await openEditForm('Website')
+
+    await replaceText(user, 'Description (optional)', 'Sells things')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Sells things', { selector: 'li *' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByText('Our public site')).not.toBeInTheDocument()
+    expect(projectNames()).toEqual(['Mobile', 'Website', 'Office'])
+  })
+
+  it('AC-001-15: cancel leaves the list unchanged and sends nothing', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openEditForm('Website')
+
+    await replaceText(user, 'Name', 'Shop')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(projectNames()).toEqual(['Mobile', 'Website'])
+    expect(screen.getByText('Our public site')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('AC-001-21: a project that no longer exists gives a message and leaves the list', async () => {
+    const fetchMock = stubBackend(mobile)
+    fetchMock.mockResolvedValueOnce(Response.json([mobile, website]))
+    const user = await openEditForm('Website')
+
+    fetchMock.mockResolvedValueOnce(problem(404, 'This project no longer exists.'))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This project no longer exists')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(projectNames()).toEqual(['Mobile'])
+
+    // The message is about the last action, so the next one clears it.
+    await user.click(screen.getByRole('button', { name: 'Edit Mobile' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('AC-001-24: an unexpected failure keeps the form open and the list unchanged', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openEditForm('Website')
+
+    await replaceText(user, 'Name', 'Shop')
+    fetchMock.mockResolvedValueOnce(problem(500, 'Something went wrong. Please try again.'))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Shop')
+    expect(screen.getByRole('heading', { name: 'Website' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Shop' })).not.toBeInTheDocument()
   })
 })
