@@ -56,8 +56,9 @@ If a new test passes straight away, find out why before going on. Name each test
 - [X] T006 Make T005 pass with the required-settings check in `backend/src/main/java/com/taskflow/TaskFlowApplication.java`, `backend/src/main/resources/application.yaml` (research.md section 12; Hibernate only validates the schema) and `backend/src/main/resources/db/migration/V1__create_app_user_and_project.sql`, following `app_user.id`, `project.id`, `project.owner_id`, `project.name`, `project.description` and `project.created_at`, each as defined in `data-model.md`
 - [X] T007 [P] Write failing tests in `backend/src/test/java/com/taskflow/common/ApiExceptionHandlerTest.java`, using a small test controller without a Spring context: invalid fields give 400 with an `errors` list; malformed JSON and a non-numeric id give 400; an unexpected exception gives 500 with no internal details (AC-001-24)
 - [X] T008 Make T007 pass in `backend/src/main/java/com/taskflow/common/ApiExceptionHandler.java`, using the `Problem` schema in contracts/projects-api.yaml and logging unexpected errors
+- [ ] T049 Generate `frontend/src/api/types.ts` from the running backend by running `npx -y openapi-typescript@7.13.0 http://localhost:8080/v3/api-docs -o src/api/types.ts` in `frontend/` (research.md section 13). Needs T002 and T042. It has no test of its own, because it contains only types; check that `npm run build` passes and that it has the `ProjectRequest`, `ProjectResponse` and `Problem` schemas
 - [ ] T009 [P] Write failing tests in `frontend/src/api/http.test.ts`: JSON and empty 204 responses are returned; a problem response becomes an `ApiError` with status, message and field errors; a network failure or a non-JSON error becomes an `ApiError` with a general message (AC-001-23, AC-001-24)
-- [ ] T010 Make T009 pass in `frontend/src/api/http.ts`
+- [ ] T010 Make T009 pass in `frontend/src/api/http.ts`, using the generated `Problem` type from T049
 
 **Checkpoint**: The backend starts against PostgreSQL, and both sides handle errors in one format
 
@@ -87,7 +88,7 @@ If a new test passes straight away, find out why before going on. Name each test
 - [ ] T021 [P] [US1] Write failing tests in `frontend/src/projects/ProjectForm.test.tsx` for create: a description is optional (AC-001-04); blank and 101-character names show errors linked to the name field and send nothing (AC-001-05, AC-001-07); 1 and 100 characters are sent (AC-001-06); a name of 100 emoji is accepted and 101 is rejected (AC-001-06, AC-001-07); non-breaking spaces and tabs around a name are trimmed, and a name of only those is rejected (AC-001-05, AC-001-08); a 409 shows "Name is already in use" beside the name (AC-001-08); a 1,001-character description shows an error linked to its field (AC-001-09); an unexpected failure shows a message and keeps the text (AC-001-24); submitting twice while the first request is running sends only one (AC-001-03)
 - [ ] T022 [US1] Make T021 pass in `frontend/src/projects/ProjectForm.tsx`, applying the same cleaning, rules and messages for `project.name` as defined in `data-model.md` and `project.description` as defined in `data-model.md`; prevent a second submit while one is running
 - [ ] T023 [US1] Write failing tests in `frontend/src/projects/ProjectsPage.test.tsx`, replacing `fetch`: an empty list shows "Create your first project", which opens the form (AC-001-01); a loading message shows until the list arrives, without the prompt (AC-001-32); projects show in the order received, without the prompt (AC-001-02); a created project appears first (AC-001-03); a fresh page load shows saved projects (AC-001-10); a failed load shows an error and a working retry button, not the prompt (AC-001-23); opening `/` in the full `App` leads to the project list at `/projects` (AC-001-01)
-- [ ] T024 [US1] Make T023 pass in `frontend/src/projects/projectsApi.ts` (list and create), `frontend/src/projects/ProjectsPage.tsx`, `frontend/src/App.tsx`, `frontend/src/main.tsx` and `frontend/src/index.css`, following research.md sections 9 and 11, with `/` leading to `/projects`, visible focus and AA contrast
+- [ ] T024 [US1] Make T023 pass in `frontend/src/projects/projectsApi.ts` (list and create, using the generated types from T049), `frontend/src/projects/ProjectsPage.tsx`, `frontend/src/App.tsx`, `frontend/src/main.tsx` and `frontend/src/index.css`, following research.md sections 9 and 11, with `/` leading to `/projects`, visible focus and AA contrast
 
 **Checkpoint**: User Story 1 works in the browser and all tests pass. This is the MVP.
 
@@ -161,7 +162,7 @@ If a new test passes straight away, find out why before going on. Name each test
 ### Phases
 
 ```text
-Setup (T001-T003) → Foundational (T004-T010) → US1 (T011-T024) → US2 (T025-T032) → US3 (T033-T040) → Polish (T041-T048)
+Setup (T001-T003) → Foundational (T004-T010, T049) → US1 (T011-T024) → US2 (T025-T032) → US3 (T033-T040) → Polish (T041-T048)
 ```
 
 - **US1** needs only the foundation.
@@ -179,7 +180,7 @@ Setup (T001-T003) → Foundational (T004-T010) → US1 (T011-T024) → US2 (T025
 | Phase | Can run side by side |
 |-------|----------------------|
 | Setup | T001, T002, T003 |
-| Foundational | T004 to T006; T007 and T008; T009 and T010 |
+| Foundational | T004 to T006; T007 and T008; T049, T009 and T010 |
 | US1 | T011 and T012; T013 and T014; T019 and T020; T021 and T022 |
 | US2 | T025 to T028; T029 to T032 |
 | US3 | T033 to T036; T037 to T040 |
@@ -212,5 +213,6 @@ Commit after each test and implementation pair, so that every commit passes its 
 
 ## Notes
 
+- T049 was added on 2026-12-20, after the backend tasks were done. It keeps the next free number so that the task numbers in earlier commits stay correct.
 - Docker must be running for every `IT` test, so from T005 onwards.
 - FR-012 (deleting a project deletes its tasks) has no task here. Feature 002 builds and tests it.

@@ -2,7 +2,7 @@
 
 **Branch**: `feat/001-projects` | **Date**: 2026-12-19 | **Spec**: [spec.md](./spec.md)
 
-**Status**: Approved (2026-12-19)
+**Status**: Approved (2026-12-19); amended 2026-12-20 to generate the frontend API types (research.md section 13)
 
 **Input**: Feature specification from `specs/001-projects/spec.md`
 
@@ -19,7 +19,7 @@ This is the first feature, so it also creates the backend and frontend apps and 
 **Primary Dependencies**:
 
 - Backend: Spring Boot 4.2.1 with the webmvc, data-jpa, validation, flyway and actuator starters; springdoc-openapi 3.3.0
-- Frontend: React 19.3, Vite 8, TanStack Query 5, React Router 8
+- Frontend: React 19.3, Vite 8, TanStack Query 5, React Router 8; openapi-typescript 7.13.0, run with `npx` and not installed
 
 **Storage**: PostgreSQL 18, with the schema managed by Flyway
 
@@ -48,7 +48,7 @@ There are no open NEEDS CLARIFICATION items.
 |-----------|--------|-----------------------|
 | I. Simplicity | Pass | One page, one service class, no mapper library, no form library, no API mocking library. Actuator is the only dependency not in the request; Principle V needs it. |
 | II. Test-First | Pass | Each production class follows a failing test. Service unit tests use no Spring context. Repository and API tests use the same `postgres:18` image as the local stack. Every criterion is mapped below. |
-| III. Documented REST API | Pass | Four operations under `/api/v1`, record DTOs, a generated OpenAPI document, and one problem format for every error. |
+| III. Documented REST API | Pass | Four operations under `/api/v1`, record DTOs, a generated OpenAPI document that the frontend types come from, and one problem format for every error. |
 | IV. Configuration | Pass | Required settings come only from environment variables. Each app checks them at startup and stops with a message naming any that are missing. Only `.env.example` with placeholders is committed. |
 | V. Kubernetes | Pass | Both apps have images, the backend is stateless with probes and graceful shutdown, and migrations run at startup. `deploy/k8s/base` has no manifests yet, so none are updated. |
 | VI. Accessible UI | Pass | Native buttons, labels and `<dialog>`; errors linked to fields; visible focus; AA contrast; accessibility lint rules. |
@@ -111,9 +111,11 @@ frontend/
 ├── docker-entrypoint.d/05-check-env.sh        # Stops the container if BACKEND_URL is missing
 └── src/
     ├── main.tsx, App.tsx, index.css           # App holds the router and query client
-    ├── api/http.ts                            # fetch wrapper that turns problems into ApiError
+    ├── api/
+    │   ├── http.ts                            # fetch wrapper that turns problems into ApiError
+    │   └── types.ts                           # Generated from the backend's OpenAPI document, never edited by hand
     └── projects/
-        ├── projectsApi.ts                     # Types, API calls and query hooks
+        ├── projectsApi.ts                     # API calls and query hooks
         ├── ProjectsPage.tsx                   # Loading, error, empty and list states
         ├── ProjectForm.tsx                    # Shared by create and edit
         ├── ProjectDescription.tsx             # Two-line text with Show more / Show less
@@ -145,7 +147,7 @@ jsdom does not lay out text, so the AC-001-29 and AC-001-30 tests supply element
 ## Delivery Order
 
 1. Backend app, migration and test setup.
-2. Frontend app with lint, type check and test setup.
+2. Frontend app with lint, type check, test setup and generated API types.
 3. User Story 1: create and list, backend then frontend.
 4. User Story 2: edit.
 5. User Story 3: delete.
@@ -153,7 +155,7 @@ jsdom does not lay out text, so the AC-001-29 and AC-001-30 tests supply element
 
 ## Not in This Feature
 
-- GitHub Actions: CI is tooling, so it needs its own `task` issue under the constitution.
+- GitHub Actions: CI is tooling, so it needs its own `task` issue under the constitution. That includes the check that `types.ts` is up to date.
 - Kubernetes manifests, browser end-to-end tests and load tests.
 - Moving the default user's projects to a real account, which feature 004 decides.
 
