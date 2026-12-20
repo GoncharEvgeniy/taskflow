@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:api": "npx -y openapi-typescript@7.13.0 ../backend/target/openapi.json -o src/api/types.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

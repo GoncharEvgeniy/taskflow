@@ -102,6 +102,20 @@ class OpenApiIT {
         assertThat(actual.get(operation).get("responses")).isEqualTo(expected.get(operation).get("responses"));
     }
 
+    /** CI turns this file into frontend/src/api/types.ts and fails if the committed file differs. */
+    @Test
+    @DisplayName("writes the document to target/openapi.json for the frontend type check")
+    void writesTheDocumentForTheFrontend() throws Exception {
+        String json = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        Path file = Path.of("target/openapi.json");
+        Files.writeString(file, json);
+        assertThat(file).isNotEmptyFile();
+    }
+
     /** Every operation by method and path, with references resolved and wording removed. */
     private static Map<String, Map<String, Object>> operations(Map<String, Object> document, String basePath) {
         Map<String, Map<String, Object>> operations = new TreeMap<>();
