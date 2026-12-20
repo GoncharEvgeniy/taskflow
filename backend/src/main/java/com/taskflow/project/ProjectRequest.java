@@ -1,16 +1,23 @@
 package com.taskflow.project;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
 import org.hibernate.validator.constraints.CodePointLength;
 
 /** The body of a create or update. Values are cleaned on creation, so validation sees what would be saved. */
 public record ProjectRequest(
+        // springdoc does not read @CodePointLength, so @Schema repeats the limits.
+        @Schema(maxLength = 100, description = "Trimmed before it is checked. Unique per user, ignoring case.")
         @NotEmpty(message = "Name is required")
         @CodePointLength(max = 100, message = "Name must be at most 100 characters")
         @Pattern(regexp = NO_NUL, message = UNSUPPORTED_CHARACTER)
         String name,
 
+        @Schema(
+                types = {"string", "null"},
+                maxLength = 1000,
+                description = "Plain text; line breaks are kept.")
         @CodePointLength(max = 1000, message = "Description must be at most 1,000 characters")
         @Pattern(regexp = NO_NUL, message = UNSUPPORTED_CHARACTER)
         String description) {

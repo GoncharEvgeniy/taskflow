@@ -2,10 +2,16 @@ package com.taskflow.common;
 
 import com.taskflow.project.ProjectNameTakenException;
 import com.taskflow.project.ProjectNotFoundException;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.math.BigInteger;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -18,7 +24,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
-    record FieldProblem(String field, String message) {}
+    record FieldProblem(
+            @Schema(requiredMode = RequiredMode.REQUIRED) String field,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String message) {}
+
+    /** Describes the error body in the OpenAPI document only. The handlers build a {@link ProblemDetail}. */
+    public record Problem(
+            String type,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String title,
+            // BigInteger, because int would add a format that the contract does not have.
+            @Schema(requiredMode = RequiredMode.REQUIRED) BigInteger status,
+            @Schema(requiredMode = RequiredMode.REQUIRED) String detail,
+            String instance,
+            @Schema(description = "Present when the problem belongs to specific fields") List<FieldProblem> errors) {}
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -44,6 +62,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.NOT_FOUND, request);
     }
 
+    @ApiResponse(
+            responseCode = "500",
+            description = "Something failed on the server; no internal details are given",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = Problem.class)))
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
         return handleExceptionInternal(ex, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
