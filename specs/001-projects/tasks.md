@@ -153,7 +153,7 @@ If a new test passes straight away, find out why before going on. Name each test
 - [X] T045 Add the backend and frontend to `deploy/docker/docker-compose.yml`, with the app on port 3000 and the backend on port 8080, starting the backend only once PostgreSQL is healthy; pass `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` to the backend and `BACKEND_URL` to the frontend, with the password coming only from `.env`
 - [X] T046 [P] Add how to run and test the apps to `README.md`, linking to `specs/001-projects/quickstart.md`
 - [X] T047 Run the automated checks in section 1 of `specs/001-projects/quickstart.md` and fix any failure
-- [ ] T048 Run sections 2 to 5 of `specs/001-projects/quickstart.md`, and report the results of the speed (SC-002, SC-003), keyboard (SC-005), contrast and first-use (SC-001) checks in the pull request, naming any that were not done
+- [X] T048 Run sections 2 to 5 of `specs/001-projects/quickstart.md`, and report the results of the speed (SC-002, SC-003), keyboard (SC-005), contrast and first-use (SC-001) checks in the pull request, naming any that were not done
 
 ---
 
