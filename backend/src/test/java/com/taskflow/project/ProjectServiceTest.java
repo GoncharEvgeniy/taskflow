@@ -3,6 +3,7 @@ package com.taskflow.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +12,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,8 @@ class ProjectServiceTest {
 
     // Not the default user's id, so a hard-coded 1 in the service would fail.
     private static final long USER_ID = 7;
+    private static final long PROJECT_ID = 42;
+    private static final Instant CREATED_AT = Instant.parse("2026-01-01T10:00:00Z");
 
     @Mock
     private ProjectRepository repository;
@@ -105,6 +109,79 @@ class ProjectServiceTest {
                 violationOf(null),
                 new DataIntegrityViolationException("No constraint details"),
                 new DataAccessResourceFailureException("Connection lost"));
+    }
+
+    @Test
+    @DisplayName("AC-001-11: renaming saves the new name and keeps the description, owner and creation time")
+    void renamesProject() {
+        Project project = existingProject();
+        when(repository.saveAndFlush(project)).thenReturn(project);
+
+        Project result = service.update(PROJECT_ID, new ProjectRequest("Web shop", "New company site"));
+
+        verify(repository).saveAndFlush(project);
+        assertThat(result).isSameAs(project);
+        assertThat(result.getName()).isEqualTo("Web shop");
+        assertThat(result.getDescription()).isEqualTo("New company site");
+        assertThat(result.getOwnerId()).isEqualTo(USER_ID);
+        assertThat(result.getCreatedAt()).isEqualTo(CREATED_AT);
+    }
+
+    @Test
+    @DisplayName("AC-001-13: renaming to a name that violates the name index is reported as a taken name")
+    void reportsTakenNameOnUpdate() {
+        Project project = existingProject();
+        DataIntegrityViolationException violation = violationOf("project_owner_name_uq");
+        when(repository.saveAndFlush(project)).thenThrow(violation);
+
+        assertThatThrownBy(() -> service.update(PROJECT_ID, new ProjectRequest("Mobile", null)))
+                .isInstanceOf(ProjectNameTakenException.class)
+                .hasCause(violation);
+    }
+
+    @Test
+    @DisplayName("AC-001-21: updating a missing project or another owner's project is reported as not found")
+    void reportsMissingProjectOnUpdate() {
+        // The query includes the owner, so both cases look the same to the service: nothing is found.
+        when(repository.findByIdAndOwnerId(PROJECT_ID, USER_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(PROJECT_ID, new ProjectRequest("Web shop", null)))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("AC-001-25: changing only the description keeps the name")
+    void changesDescription() {
+        Project project = existingProject();
+        when(repository.saveAndFlush(project)).thenReturn(project);
+
+        Project result = service.update(PROJECT_ID, new ProjectRequest("Website", "Relaunch in spring"));
+
+        verify(repository).saveAndFlush(project);
+        assertThat(result.getName()).isEqualTo("Website");
+        assertThat(result.getDescription()).isEqualTo("Relaunch in spring");
+    }
+
+    @Test
+    @DisplayName("AC-001-26: clearing the description removes it")
+    void removesDescription() {
+        Project project = existingProject();
+        when(repository.saveAndFlush(project)).thenReturn(project);
+
+        Project result = service.update(PROJECT_ID, new ProjectRequest("Website", ""));
+
+        verify(repository).saveAndFlush(project);
+        assertThat(result.getName()).isEqualTo("Website");
+        assertThat(result.getDescription()).isNull();
+    }
+
+    /** A stored project that the repository finds only for the current user. */
+    private Project existingProject() {
+        Project project = new Project(USER_ID, "Website", "New company site", CREATED_AT);
+        when(repository.findByIdAndOwnerId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(project));
+        return project;
     }
 
     /** The same exceptions that Spring and Hibernate raise when PostgreSQL refuses a row. */
