@@ -57,8 +57,8 @@ If a new test passes straight away, find out why before going on. Name each test
 - [X] T007 [P] Write failing tests in `backend/src/test/java/com/taskflow/common/ApiExceptionHandlerTest.java`, using a small test controller without a Spring context: invalid fields give 400 with an `errors` list; malformed JSON and a non-numeric id give 400; an unexpected exception gives 500 with no internal details (AC-001-24)
 - [X] T008 Make T007 pass in `backend/src/main/java/com/taskflow/common/ApiExceptionHandler.java`, using the `Problem` schema in contracts/projects-api.yaml and logging unexpected errors
 - [X] T049 Generate `frontend/src/api/types.ts` from the running backend by running `npx -y openapi-typescript@7.13.0 http://localhost:8080/v3/api-docs -o src/api/types.ts` in `frontend/` (research.md section 13). Needs T002 and T042. It has no test of its own, because it contains only types; check that `npm run build` passes and that it has the `ProjectRequest`, `ProjectResponse` and `Problem` schemas
-- [ ] T009 [P] Write failing tests in `frontend/src/api/http.test.ts`: JSON and empty 204 responses are returned; a problem response becomes an `ApiError` with status, message and field errors; a network failure or a non-JSON error becomes an `ApiError` with a general message (AC-001-23, AC-001-24)
-- [ ] T010 Make T009 pass in `frontend/src/api/http.ts`, using the generated `Problem` type from T049
+- [X] T009 [P] Write failing tests in `frontend/src/api/http.test.ts`: JSON and empty 204 responses are returned; a problem response becomes an `ApiError` with status, message and field errors; a network failure or a non-JSON error becomes an `ApiError` with a general message (AC-001-23, AC-001-24)
+- [X] T010 Make T009 pass in `frontend/src/api/http.ts`, using the generated `Problem` type from T049
 
 **Checkpoint**: The backend starts against PostgreSQL, and both sides handle errors in one format
 

@@ -1,0 +1,49 @@
+import type { components } from './types'
+
+type Problem = components['schemas']['Problem']
+type FieldProblem = components['schemas']['FieldProblem']
+
+const GENERAL_MESSAGE = 'Something went wrong. Please try again.'
+
+/** The only error that `request` throws. Its message can be shown to the user. */
+export class ApiError extends Error {
+  override readonly name = 'ApiError'
+  /** Undefined when no response arrived. */
+  readonly status: number | undefined
+  readonly fieldErrors: FieldProblem[]
+
+  constructor(
+    message: string,
+    status?: number,
+    fieldErrors: FieldProblem[] = [],
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+    this.status = status
+    this.fieldErrors = fieldErrors
+  }
+}
+
+/** Sends a request and returns its JSON body, or undefined for an empty 204 response. */
+export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  let response: Response | undefined
+  let problem: Problem
+  try {
+    response = await fetch(url, {
+      method,
+      ...(body !== undefined && {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    })
+    if (response.status === 204) return undefined as T
+    if (response.ok) return (await response.json()) as T
+    if (!response.headers.get('Content-Type')?.startsWith('application/problem+json')) {
+      throw new Error(`Unexpected ${response.status} response that is not a problem`)
+    }
+    problem = (await response.json()) as Problem
+  } catch (cause) {
+    throw new ApiError(GENERAL_MESSAGE, response?.status, [], { cause })
+  }
+  throw new ApiError(problem.detail, response.status, problem.errors)
+}
