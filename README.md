@@ -26,4 +26,6 @@ You need Java 25, Node 26 and Docker running. The commands are for Git Bash on W
 (cd frontend && npm ci && npm run lint && npm test)
 ```
 
+After an API change, run `./mvnw.cmd verify` in backend/, then `npm run gen:api` in frontend/.
+
 For a full walkthrough of the app, see the [projects quickstart](specs/001-projects/quickstart.md).
