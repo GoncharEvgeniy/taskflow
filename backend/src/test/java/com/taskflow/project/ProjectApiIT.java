@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +48,7 @@ class ProjectApiIT {
 
     private static final String PROJECTS = "/api/v1/projects";
     private static final String EMOJI = "😀";
+    private static final long OTHER_OWNER_ID = 1000;
 
     @Autowired
     private MockMvc mockMvc;
@@ -61,6 +63,7 @@ class ProjectApiIT {
     @AfterEach
     void deleteProjects() {
         jdbc.update("delete from project");
+        jdbc.update("delete from app_user where id = ?", OTHER_OWNER_ID);
     }
 
     @Test
@@ -185,17 +188,190 @@ class ProjectApiIT {
         list().andExpect(jsonPath("$").value(hasSize(1)));
     }
 
+    @Test
+    @DisplayName("AC-001-11: renaming keeps the description, creation time and list position")
+    void renamesProject() throws Exception {
+        createAndGetId("First", "One");
+        long id = createAndGetId("Second", "Two");
+        createAndGetId("Third", "Three");
+        String createdAt = JsonPath.read(listBody(), "$[1].createdAt");
+
+        update(id, "  Renamed ", "Two")
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.name").value("Renamed"))
+                .andExpect(jsonPath("$.description").value("Two"))
+                .andExpect(jsonPath("$.createdAt").value(createdAt));
+
+        list().andExpect(jsonPath("$[*].name").value(contains("Third", "Renamed", "First")))
+                .andExpect(jsonPath("$[*].description").value(contains("Three", "Two", "One")))
+                .andExpect(jsonPath("$[1].createdAt").value(createdAt));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    @DisplayName("AC-001-12: renaming to a blank name gives 400 and changes nothing")
+    void rejectsBlankNameOnUpdate(String name) throws Exception {
+        long id = createAndGetId("Website", "New company site");
+        String before = listBody();
+
+        expectFieldError(update(id, name, "Changed"), 400, "The request is not valid.", "name", "Name is required");
+
+        assertThat(listBody()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("AC-001-12: renaming to a name of 101 characters gives 400 and changes nothing")
+    void rejectsLongNameOnUpdate() throws Exception {
+        long id = createAndGetId("Website", "New company site");
+        String before = listBody();
+
+        expectFieldError(update(id, "a".repeat(101), "Changed"),
+                400, "The request is not valid.", "name", "Name must be at most 100 characters");
+
+        assertThat(listBody()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("AC-001-13: renaming to a taken name gives 409 with an error for the name, and changes nothing")
+    void rejectsTakenNameOnUpdate() throws Exception {
+        createAndGetId("Website", null);
+        long id = createAndGetId("Mobile", "Phone app");
+        String before = listBody();
+
+        expectFieldError(update(id, "website", "Changed"),
+                409, "Name is already in use.", "name", "Name is already in use");
+
+        assertThat(listBody()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("AC-001-14: a project can change only the case of its own name")
+    void changesCaseOfOwnName() throws Exception {
+        long id = createAndGetId("website", null);
+
+        update(id, "Website", null).andExpect(status().isOk());
+
+        list().andExpect(jsonPath("$[*].name").value(contains("Website")));
+    }
+
+    @Test
+    @DisplayName("AC-001-21: updating a deleted project gives 404")
+    void reportsDeletedProjectOnUpdate() throws Exception {
+        long id = createAndGetId("Website", null);
+        jdbc.update("delete from project where id = ?", id);
+
+        expectNotFound(update(id, "Renamed", null));
+
+        list().andExpect(jsonPath("$").value(hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("AC-001-21: updating another owner's project gives 404 and changes nothing")
+    void hidesOtherOwnersProjectOnUpdate() throws Exception {
+        jdbc.update("insert into app_user (id) values (?)", OTHER_OWNER_ID);
+        Long id = jdbc.queryForObject(
+                "insert into project (owner_id, name, created_at) values (?, 'Website', now()) returning id",
+                Long.class, OTHER_OWNER_ID);
+
+        expectNotFound(update(id, "Renamed", null));
+
+        assertThat(jdbc.queryForObject("select name from project where id = ?", String.class, id))
+                .isEqualTo("Website");
+    }
+
+    @Test
+    @DisplayName("AC-001-25: changing only the description keeps the name and list position")
+    void changesDescription() throws Exception {
+        long id = createAndGetId("First", "One");
+        createAndGetId("Second", "Two");
+
+        update(id, "First", "Line one\nline two").andExpect(status().isOk());
+
+        list().andExpect(jsonPath("$[*].name").value(contains("Second", "First")))
+                .andExpect(jsonPath("$[*].description").value(contains("Two", "Line one\nline two")));
+    }
+
+    @Test
+    @DisplayName("AC-001-26: clearing the description saves the project without one")
+    void clearsDescription() throws Exception {
+        long id = createAndGetId("Website", "New company site");
+
+        update(id, "Website", "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value(nullValue()));
+
+        list().andExpect(jsonPath("$[0].name").value("Website"))
+                .andExpect(jsonPath("$[0].description").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("AC-001-27: a description of 1,001 characters gives 400 and changes nothing")
+    void rejectsLongDescriptionOnUpdate() throws Exception {
+        long id = createAndGetId("Website", "New company site");
+        String before = listBody();
+
+        expectFieldError(update(id, "Renamed", "a".repeat(1001)), 400, "The request is not valid.",
+                "description", "Description must be at most 1,000 characters");
+
+        assertThat(listBody()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("AC-001-28: of two saves of one project, both succeed and the second wins")
+    void keepsSecondOfTwoSaves() throws Exception {
+        long id = createAndGetId("Website", "Original");
+
+        update(id, "First tab", "From the first tab").andExpect(status().isOk());
+        update(id, "Second tab", "From the second tab").andExpect(status().isOk());
+
+        list().andExpect(jsonPath("$[*].name").value(contains("Second tab")))
+                .andExpect(jsonPath("$[*].description").value(contains("From the second tab")));
+    }
+
     private ResultActions list() throws Exception {
         return mockMvc.perform(get(PROJECTS)).andExpect(status().isOk());
     }
 
+    private String listBody() throws Exception {
+        return list().andReturn().getResponse().getContentAsString();
+    }
+
     private ResultActions create(String name, String description) throws Exception {
+        return mockMvc.perform(post(PROJECTS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody(name, description)));
+    }
+
+    private long createAndGetId(String name, String description) throws Exception {
+        String body = create(name, description)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.<Number>read(body, "$.id").longValue();
+    }
+
+    private ResultActions update(long id, String name, String description) throws Exception {
+        return mockMvc.perform(put(PROJECTS + "/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody(name, description)));
+    }
+
+    private String requestBody(String name, String description) {
         Map<String, String> body = new HashMap<>();
         body.put("name", name);
         body.put("description", description);
-        return mockMvc.perform(post(PROJECTS)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsString(body)));
+        return jsonMapper.writeValueAsString(body);
+    }
+
+    private static void expectNotFound(ResultActions result) throws Exception {
+        result.andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("This project no longer exists."))
+                .andExpect(jsonPath("$.errors").doesNotExist());
     }
 
     private static void expectFieldError(

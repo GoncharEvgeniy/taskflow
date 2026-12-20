@@ -5,7 +5,9 @@ import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,5 +33,10 @@ public class ProjectController {
     public ResponseEntity<ProjectResponse> create(@Valid @RequestBody ProjectRequest request) {
         ProjectResponse project = ProjectResponse.from(service.create(request));
         return ResponseEntity.created(URI.create(PATH + "/" + project.id())).body(project);
+    }
+
+    @PutMapping("/{id}")
+    public ProjectResponse update(@PathVariable long id, @Valid @RequestBody ProjectRequest request) {
+        return ProjectResponse.from(service.update(id, request));
     }
 }

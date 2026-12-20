@@ -1,6 +1,7 @@
 package com.taskflow.common;
 
 import com.taskflow.project.ProjectNameTakenException;
+import com.taskflow.project.ProjectNotFoundException;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Name is already in use.");
         problem.setProperty("errors", List.of(new FieldProblem("name", "Name is already in use")));
         return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.CONFLICT, request);
+    }
+
+    @ExceptionHandler(ProjectNotFoundException.class)
+    ResponseEntity<Object> handleNotFound(ProjectNotFoundException ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "This project no longer exists.");
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.NOT_FOUND, request);
     }
 
     @ExceptionHandler(Exception.class)
