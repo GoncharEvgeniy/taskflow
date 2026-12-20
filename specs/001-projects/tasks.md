@@ -133,10 +133,10 @@ If a new test passes straight away, find out why before going on. Name each test
 
 ### Frontend
 
-- [ ] T037 [P] [US3] Write failing tests in `frontend/src/projects/DeleteProjectDialog.test.tsx`: it names the project, says the project and all its tasks will be permanently deleted, and deletes nothing on opening (AC-001-16); confirm deletes once, even if clicked twice (AC-001-17); cancel and Escape delete nothing (AC-001-18); a failure shows a message and keeps the dialog open (AC-001-24)
-- [ ] T038 [US3] Make T037 pass in `frontend/src/projects/DeleteProjectDialog.tsx`
-- [ ] T039 [US3] Add failing delete tests to `frontend/src/projects/ProjectsPage.test.tsx`: each project has a delete button whose accessible name includes the project name (AC-001-16); a confirmed delete removes only that project (AC-001-17); cancel changes nothing (AC-001-18); deleting the last project shows "Create your first project" (AC-001-19); a 404 shows "This project no longer exists" and removes it from the list (AC-001-21)
-- [ ] T040 [US3] Make T039 pass with delete in `frontend/src/projects/projectsApi.ts` and a delete button for each project in `frontend/src/projects/ProjectsPage.tsx`, whose accessible name includes the project name
+- [X] T037 [P] [US3] Write failing tests in `frontend/src/projects/DeleteProjectDialog.test.tsx`: it names the project, says the project and all its tasks will be permanently deleted, and deletes nothing on opening (AC-001-16); confirm deletes once, even if clicked twice (AC-001-17); cancel and Escape delete nothing (AC-001-18); a failure shows a message and keeps the dialog open (AC-001-24)
+- [X] T038 [US3] Make T037 pass in `frontend/src/projects/DeleteProjectDialog.tsx`
+- [X] T039 [US3] Add failing delete tests to `frontend/src/projects/ProjectsPage.test.tsx`: each project has a delete button whose accessible name includes the project name (AC-001-16); a confirmed delete removes only that project (AC-001-17); cancel changes nothing (AC-001-18); deleting the last project shows "Create your first project" (AC-001-19); a 404 shows "This project no longer exists" and removes it from the list (AC-001-21)
+- [X] T040 [US3] Make T039 pass with delete in `frontend/src/projects/projectsApi.ts` and a delete button for each project in `frontend/src/projects/ProjectsPage.tsx`, whose accessible name includes the project name
 
 **Checkpoint**: All three user stories work and all tests pass
 

@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { ProjectDescription } from './ProjectDescription'
 import { ProjectForm } from './ProjectForm'
 import {
   isProjectGone,
   useCreateProject,
+  useDeleteProject,
   useProjects,
   useUpdateProject,
   type ProjectResponse,
@@ -13,9 +15,11 @@ export function ProjectsPage() {
   const { data: projects, error, isPending, refetch } = useProjects()
   const createProject = useCreateProject()
   const updateProject = useUpdateProject()
+  const deleteProject = useDeleteProject()
   const [isCreating, setIsCreating] = useState(false)
   const [editedProject, setEditedProject] = useState<ProjectResponse>()
-  /** Why the last action closed its form without being done. */
+  const [projectToDelete, setProjectToDelete] = useState<ProjectResponse>()
+  /** Why the last action closed its dialog without being done. */
   const [notice, setNotice] = useState<string>()
 
   return (
@@ -58,6 +62,16 @@ export function ProjectsPage() {
                 >
                   Edit
                 </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${project.name}`}
+                  onClick={() => {
+                    setNotice(undefined)
+                    setProjectToDelete(project)
+                  }}
+                >
+                  Delete
+                </button>
               </li>
             ))}
           </ul>
@@ -79,6 +93,21 @@ export function ProjectsPage() {
             }
           }}
           onClose={() => setEditedProject(undefined)}
+        />
+      )}
+      {projectToDelete && (
+        <DeleteProjectDialog
+          projectName={projectToDelete.name}
+          onConfirm={async () => {
+            try {
+              await deleteProject.mutateAsync(projectToDelete.id)
+            } catch (error) {
+              // Nothing is left to delete, so let the dialog close and explain why on the page.
+              if (!isProjectGone(error)) throw error
+              setNotice(error.message)
+            }
+          }}
+          onClose={() => setProjectToDelete(undefined)}
         />
       )}
     </main>

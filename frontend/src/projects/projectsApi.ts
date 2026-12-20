@@ -41,3 +41,14 @@ export function useUpdateProject() {
     onError: (error) => (isProjectGone(error) ? reloadProjects() : undefined),
   })
 }
+
+export function useDeleteProject() {
+  const queryClient = useQueryClient()
+  const reloadProjects = () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY })
+  return useMutation({
+    mutationFn: (id: number) => request<undefined>('DELETE', `${PROJECTS_URL}/${id}`),
+    // As for create, the dialog stays open until the list is up to date.
+    onSuccess: reloadProjects,
+    onError: (error) => (isProjectGone(error) ? reloadProjects() : undefined),
+  })
+}

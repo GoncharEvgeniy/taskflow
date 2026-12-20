@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -26,6 +26,10 @@ const mobile: Project = {
 // Keeps projects as the backend does: new ones go first, and edited ones keep their place.
 function stubBackend(...projects: Project[]) {
   const fetchMock = vi.fn<typeof fetch>().mockImplementation((url, init) => {
+    if (init?.method === 'DELETE') {
+      projects = projects.filter(({ id }) => url !== `/api/v1/projects/${id}`)
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
     if (init?.method !== 'POST' && init?.method !== 'PUT') {
       return Promise.resolve(Response.json(projects))
     }
@@ -284,5 +288,91 @@ describe('ProjectsPage edit', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Shop')
     expect(screen.getByRole('heading', { name: 'Website' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Shop' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ProjectsPage delete', () => {
+  const office: Project = { ...website, id: 3, name: 'Office', description: 'Plants and desks' }
+
+  async function openDeleteDialog(name: string) {
+    const user = userEvent.setup()
+    openApp()
+    await user.click(await screen.findByRole('button', { name: `Delete ${name}` }))
+    return user
+  }
+
+  it('AC-001-16: each project has a delete button that names it and asks for confirmation', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    await openDeleteDialog('Website')
+
+    expect(screen.getByRole('button', { name: 'Delete Mobile' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Delete project' })).toHaveAccessibleDescription(
+      /“Website” and all its tasks/,
+    )
+    // Only the list was requested.
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('AC-001-17: a confirmed delete removes only that project', async () => {
+    const fetchMock = stubBackend(mobile, website, office)
+    const user = await openDeleteDialog('Website')
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(projectNames()).toEqual(['Mobile', 'Office'])
+    expect(screen.getByText('Plants and desks')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/projects/1', { method: 'DELETE' })
+  })
+
+  it('AC-001-18: cancel changes nothing and sends nothing', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openDeleteDialog('Website')
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(projectNames()).toEqual(['Mobile', 'Website'])
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('AC-001-19: deleting the last project shows the prompt', async () => {
+    stubBackend(website)
+    const user = await openDeleteDialog('Website')
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('button', { name: PROMPT })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Website' })).not.toBeInTheDocument()
+  })
+
+  it('AC-001-21: a project that no longer exists gives a message and leaves the list', async () => {
+    const fetchMock = stubBackend(mobile)
+    fetchMock.mockResolvedValueOnce(Response.json([mobile, website]))
+    const user = await openDeleteDialog('Website')
+
+    fetchMock.mockResolvedValueOnce(problem(404, 'This project no longer exists.'))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This project no longer exists')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(projectNames()).toEqual(['Mobile'])
+
+    // The message is about the last action, so the next one clears it.
+    await user.click(screen.getByRole('button', { name: 'Delete Mobile' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('AC-001-24: an unexpected failure keeps the dialog open and the list unchanged', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openDeleteDialog('Website')
+
+    fetchMock.mockResolvedValueOnce(problem(500, 'Something went wrong. Please try again.'))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(screen.getByRole('dialog', { name: 'Delete project' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Website' })).toBeInTheDocument()
   })
 })
