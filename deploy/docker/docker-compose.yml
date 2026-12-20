@@ -12,6 +12,33 @@ services:
     volumes:
       # PostgreSQL 18 keeps its data in a versioned folder below this path, so do not mount .../data.
       - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the temporary server of the first start listens only on a socket.
+      test: [ "CMD", "pg_isready", "-h", "127.0.0.1", "-U", "taskflow", "-d", "taskflow" ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: ../../backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/taskflow
+      DB_USERNAME: taskflow
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build: ../../frontend
+    environment:
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      - backend
 
 volumes:
   postgres-data:
