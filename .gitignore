@@ -17,3 +17,6 @@ dist/
 
 # OS
 Thumbs.db
+
+# Local backend settings and secrets
+backend/config/

@@ -1,0 +1,107 @@
+:root {
+  color: #1f2937;
+  background: #fff;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+button,
+input,
+textarea {
+  box-sizing: border-box;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #6b7280;
+  border-radius: 0.25rem;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100% - 2rem));
+  border: 1px solid #6b7280;
+  border-radius: 0.5rem;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+dialog h2 {
+  margin-top: 0;
+}
+
+label {
+  display: block;
+  margin-top: 1rem;
+}
+
+input,
+textarea {
+  width: 100%;
+}
+
+textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+dialog button {
+  margin: 1rem 0.5rem 0 0;
+}
+
+[role='alert'],
+[aria-invalid='true'] + p {
+  color: #b91c1c;
+}
+
+[aria-invalid='true'] {
+  border-color: #b91c1c;
+}
+
+[aria-invalid='true'] + p {
+  margin: 0.25rem 0 0;
+}
+
+.project-list {
+  padding: 0;
+  list-style: none;
+}
+
+.project-list li {
+  padding: 1rem 0;
+  border-top: 1px solid #d1d5db;
+}
+
+.project-list button {
+  margin: 0.5rem 0.5rem 0 0;
+}
+
+.project-list h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,20 @@
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+
+    location /api/ {
+        proxy_pass ${BACKEND_URL};
+    }
+
+    # These file names change with their content, so a missing one is an error and not a page of the app.
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    # Any other address that is not a file is a page of the single-page app. index.html names the files of one build,
+    # so a browser must check for a newer one every time.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}
