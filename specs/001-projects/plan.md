@@ -49,7 +49,7 @@ There are no open NEEDS CLARIFICATION items.
 | I. Simplicity | Pass | One page, one service class, no mapper library, no form library, no API mocking library. Actuator is the only dependency not in the request; Principle V needs it. |
 | II. Test-First | Pass | Each production class follows a failing test. Service unit tests use no Spring context. Repository and API tests use the same `postgres:18` image as the local stack. Every criterion is mapped below. |
 | III. Documented REST API | Pass | Four operations under `/api/v1`, record DTOs, a generated OpenAPI document that the frontend types come from, and one problem format for every error. |
-| IV. Configuration | Pass | Required settings come only from environment variables. Each app checks them at startup and stops with a message naming any that are missing. Only `.env.example` with placeholders is committed. |
+| IV. Configuration | Pass | Required settings come only from environment variables. Each app checks them at startup and stops with a message naming any that are missing or blank. Only `.env.example` with placeholders is committed. |
 | V. Kubernetes | Pass | Both apps have images, the backend is stateless with probes and graceful shutdown, and migrations run at startup. `deploy/k8s/base` has no manifests yet, so none are updated. |
 | VI. Accessible UI | Pass | Native buttons, labels and `<dialog>`; errors linked to fields; visible focus; AA contrast; accessibility lint rules. |
 
@@ -79,7 +79,7 @@ backend/
 ├── Dockerfile
 └── src/
     ├── main/java/com/taskflow/
-    │   ├── TaskFlowApplication.java           # Also declares the required settings
+    │   ├── TaskFlowApplication.java           # Also checks the required settings and sets UTC
     │   ├── common/
     │   │   └── ApiExceptionHandler.java       # One error format for the whole API
     │   ├── user/
@@ -108,7 +108,7 @@ backend/
 frontend/
 ├── package.json, vite.config.ts, tsconfig.json, eslint.config.js, index.html
 ├── Dockerfile, nginx.conf.template
-├── docker-entrypoint.d/05-check-env.sh        # Stops the container if BACKEND_URL is missing
+├── docker-entrypoint.d/05-check-env.sh        # Stops the container if BACKEND_URL is missing or has a path
 └── src/
     ├── main.tsx, App.tsx, index.css           # App holds the router and query client
     ├── api/

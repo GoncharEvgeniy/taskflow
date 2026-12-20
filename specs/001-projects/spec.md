@@ -32,7 +32,7 @@ A user opens TaskFlow and sees their projects. If they have none, the app invite
 - **AC-001-02**: **Given** the user has at least one project, **When** they open the project list, **Then** they see the name and description of every project they own, most recently created first, and the "Create your first project" prompt is not shown.
 - **AC-001-03**: **Given** the create form is open, **When** the user submits a valid, unused name and a description, **Then** the project is saved and appears first in the list with that name and description.
 - **AC-001-04**: **Given** the create form is open, **When** the user submits a valid, unused name and no description, **Then** the project is saved without a description.
-- **AC-001-05**: **Given** the create form is open, **When** the user submits a name that is empty or only spaces, **Then** no project is created and the name field shows an error saying a name is required.
+- **AC-001-05**: **Given** the create form is open, **When** the user submits a name that is empty or only spaces or invisible characters, **Then** no project is created and the name field shows an error saying a name is required.
 - **AC-001-06**: **Given** the create form is open, **When** the user submits a name of exactly 1 or exactly 100 characters, **Then** the project is created.
 - **AC-001-07**: **Given** the create form is open, **When** the user submits a name of 101 characters, **Then** no project is created and the name field shows an error stating the 100-character limit.
 - **AC-001-08**: **Given** the user owns a project named "Website", **When** they submit a new project named "Website", "website" or " Website ", **Then** no project is created and the name field shows an error saying the name is already in use.
@@ -56,7 +56,7 @@ A user changes the name or description of an existing project because its purpos
 **Acceptance Scenarios**:
 
 - **AC-001-11**: **Given** the user owns a project, **When** they rename it to a valid, unused name, **Then** the list shows the new name, and the description and list position are unchanged.
-- **AC-001-12**: **Given** the user is renaming a project, **When** they submit a name that is empty, only spaces, or longer than 100 characters, **Then** the project keeps its old name and the name field shows the matching error.
+- **AC-001-12**: **Given** the user is renaming a project, **When** they submit a name that is empty, only spaces or invisible characters, or longer than 100 characters, **Then** the project keeps its old name and the name field shows the matching error.
 - **AC-001-13**: **Given** the user owns projects "Website" and "Mobile", **When** they rename "Mobile" to "website", **Then** "Mobile" keeps its name and the name field shows an error saying the name is already in use.
 - **AC-001-14**: **Given** the user owns a project named "website", **When** they rename it to "Website", **Then** the rename succeeds, because a project does not conflict with itself.
 - **AC-001-15**: **Given** the user is editing a project's name or description, **When** they cancel, **Then** the project keeps its old name and description.
@@ -97,7 +97,7 @@ A user removes a project they no longer need. Because deletion is permanent and 
 ### Functional Requirements
 
 - **FR-001**: Users MUST be able to create a project with a name and an optional description. (AC-001-03, AC-001-04, AC-001-10)
-- **FR-002**: The system MUST remove leading and trailing whitespace (spaces of any kind, tabs and line breaks) from a project name before checking and saving it. (AC-001-05, AC-001-08)
+- **FR-002**: The system MUST remove leading and trailing whitespace (spaces of any kind, zero-width ones included, tabs and line breaks) from a project name before checking and saving it. A name of only invisible characters counts as empty. (AC-001-05, AC-001-08)
 - **FR-003**: The system MUST reject a project name that is shorter than 1 or longer than 100 characters, on both create and rename. (AC-001-05, AC-001-06, AC-001-07, AC-001-12)
 - **FR-004**: The system MUST reject a project name that another project of the same user already has, ignoring upper and lower case, on both create and rename. (AC-001-08, AC-001-13, AC-001-14, AC-001-20, AC-001-22)
 - **FR-005**: The system MUST reject a description longer than 1,000 characters, on both create and edit. (AC-001-09, AC-001-27)

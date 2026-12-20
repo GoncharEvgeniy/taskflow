@@ -119,7 +119,7 @@ class ProjectApiIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   "})
+    @ValueSource(strings = {"", "   ", "\u200B"})
     @DisplayName("AC-001-05: a blank name gives 400 and creates nothing")
     void rejectsBlankName(String name) throws Exception {
         expectFieldError(create(name, null), 400, "The request is not valid.", "name", "Name is required");

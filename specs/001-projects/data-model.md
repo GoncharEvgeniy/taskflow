@@ -37,7 +37,7 @@ Applied to both create and update, after cleaning the input.
 
 | Field | Cleaning | Rule | Message | Requirement |
 |-------|----------|------|---------|-------------|
-| `name` | Remove leading and trailing whitespace (research.md, section 4) | Not empty | Name is required | FR-002, FR-003 |
+| `name` | Remove leading and trailing whitespace; a name of only invisible characters becomes empty (research.md, section 4) | Not empty | Name is required | FR-002, FR-003 |
 | `name` | Same | At most 100 characters | Name must be at most 100 characters | FR-003 |
 | `name` | Same | Not used by another project of the same owner, ignoring case | Name is already in use | FR-004 |
 | `description` | Blank becomes null; otherwise kept as typed | At most 1,000 characters | Description must be at most 1,000 characters | FR-005, FR-013 |

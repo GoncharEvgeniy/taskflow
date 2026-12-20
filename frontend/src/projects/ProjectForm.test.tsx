@@ -71,6 +71,8 @@ describe('ProjectForm for create', () => {
     ['AC-001-07: a name of 101 emoji', '😀'.repeat(101), NAME_TOO_LONG],
     ['a name with a NUL character', 'a\0b', UNSUPPORTED_CHARACTER],
     ['a name with half an emoji', 'a\ud83d', UNSUPPORTED_CHARACTER],
+    ['AC-001-05: a name of only zero-width characters', '\u200b\ufeff\u2060', NAME_REQUIRED],
+    ['AC-001-05: a name of only invisible formatting characters', '\u200d \u200e', NAME_REQUIRED],
   ])('%s is rejected', async (_case, name, message) => {
     const { onSubmit, onClose, fillIn, submit } = openForm()
 
@@ -89,6 +91,10 @@ describe('ProjectForm for create', () => {
     ['AC-001-06: a name of 100 characters', 'a'.repeat(100), 'a'.repeat(100)],
     ['AC-001-06: a name of 100 emoji', '😀'.repeat(100), '😀'.repeat(100)],
     ['AC-001-08: a name in non-breaking spaces and tabs', '\u00a0\t My site \t\u00a0', 'My site'],
+    ['AC-001-08: a name in zero-width spaces', '\u200bMy site\ufeff\u2060', 'My site'],
+    // Emoji can be built with invisible characters, which must stay.
+    ['a name ending in a flag made of tag characters', 'Team \u{1F3F4}\u{E0067}\u{E0062}\u{E007F}', 'Team \u{1F3F4}\u{E0067}\u{E0062}\u{E007F}'],
+    ['a name with a joined emoji', '\u{1F468}\u200d\u{1F469} home', '\u{1F468}\u200d\u{1F469} home'],
   ])('%s is sent', async (_case, typed, sent) => {
     const { onSubmit, fillIn, submit } = openForm()
 
@@ -112,7 +118,8 @@ describe('ProjectForm for create', () => {
     expect(nameField()).toBeInvalid()
     expect(nameField()).toHaveAccessibleDescription('Name is already in use')
     expect(nameField()).toHaveValue('Website')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // Only the field's message is announced, with no second one for the whole form.
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Name is already in use$/)
     expect(onClose).not.toHaveBeenCalled()
 
     await fillIn(nameField(), 'Mobile')
@@ -138,6 +145,51 @@ describe('ProjectForm for create', () => {
     expect(descriptionField()).toHaveAccessibleDescription(message)
     expect(nameField()).toBeValid()
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('FR-011: a name error is announced, also when Enter was pressed in the field', async () => {
+    const { user } = openForm()
+
+    // The focus stays in the field, so only a live region tells a screen reader what happened.
+    await user.type(nameField(), '{Enter}')
+
+    expect(screen.getByRole('alert')).toHaveTextContent(NAME_REQUIRED)
+  })
+
+  it('FR-011: a description error is announced', async () => {
+    const { fillIn, submit } = openForm()
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), 'a'.repeat(1001))
+    await submit()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(DESCRIPTION_TOO_LONG)
+  })
+
+  it('AC-001-24: the text cannot be changed while the save is running, so no typing is lost', async () => {
+    let fail!: (error: ApiError) => void
+    const { user, fillIn, submit } = openForm(
+      vi.fn<OnSubmit>().mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject
+        }),
+      ),
+    )
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), 'Our site')
+    await submit()
+    await user.type(nameField(), ' 2')
+    await user.type(descriptionField(), ' and more')
+
+    expect(nameField()).toHaveValue('Website')
+    expect(descriptionField()).toHaveValue('Our site')
+
+    fail(new ApiError('Something went wrong. Please try again.', 500))
+    await screen.findByRole('alert')
+    await user.type(nameField(), ' 2')
+
+    expect(nameField()).toHaveValue('Website 2')
   })
 
   it('AC-001-09: a description of 1,000 emoji is sent', async () => {

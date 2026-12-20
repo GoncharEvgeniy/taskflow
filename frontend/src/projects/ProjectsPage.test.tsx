@@ -96,6 +96,31 @@ describe('ProjectsPage', () => {
     expect(window.location.pathname).toBe('/projects')
   })
 
+  it('an unknown address leads to the project list instead of a blank page', async () => {
+    stubBackend(website)
+    openApp('/project')
+
+    expect(await screen.findByRole('heading', { name: 'Website' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/projects')
+  })
+
+  it('AC-001-24: a failed create reloads the list, so a project saved meanwhile shows', async () => {
+    const fetchMock = stubBackend(website)
+    const user = userEvent.setup()
+    openApp()
+    await user.click(await screen.findByRole('button', { name: 'New project' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Mobile')
+
+    // Another tab has created it in the meantime.
+    fetchMock
+      .mockResolvedValueOnce(problem(409, 'Name is already in use.'))
+      .mockResolvedValueOnce(Response.json([mobile, website]))
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByRole('heading', { name: 'Mobile' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Mobile')
+  })
+
   it('AC-001-01: an empty list shows a prompt that opens the create form', async () => {
     stubBackend()
     const user = userEvent.setup()
@@ -277,6 +302,8 @@ describe('ProjectsPage edit', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This project no longer exists')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(projectNames()).toEqual(['Mobile'])
+    // The button that had the focus is gone with its project.
+    expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus()
 
     // The message is about the last action, so the next one clears it.
     await user.click(screen.getByRole('button', { name: 'Edit Mobile' }))
@@ -342,7 +369,27 @@ describe('ProjectsPage delete', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(projectNames()).toEqual(['Mobile', 'Office'])
     expect(screen.getByText('Plants and desks')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/projects/1', { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/projects/1', {
+      method: 'DELETE',
+      signal: expect.any(AbortSignal) as AbortSignal,
+    })
+    // The button that had the focus is gone with its project.
+    expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus()
+  })
+
+  it('AC-001-24: a failed delete reloads the list, in case only the answer was lost', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openDeleteDialog('Website')
+
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(Response.json([mobile]))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Website' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong.')
   })
 
   it('AC-001-18: cancel changes nothing and sends nothing', async () => {
@@ -377,6 +424,7 @@ describe('ProjectsPage delete', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This project no longer exists')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(projectNames()).toEqual(['Mobile'])
+    expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus()
 
     // The message is about the last action, so the next one clears it.
     await user.click(screen.getByRole('button', { name: 'Delete Mobile' }))

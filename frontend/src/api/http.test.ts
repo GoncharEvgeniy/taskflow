@@ -23,6 +23,7 @@ async function requestError() {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -31,7 +32,10 @@ describe('request', () => {
     const fetchMock = stubFetch(Response.json([{ id: 1 }]))
 
     await expect(request('GET', '/api/v1/projects')).resolves.toEqual([{ id: 1 }])
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/projects', { method: 'GET' })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/projects', {
+      method: 'GET',
+      signal: expect.any(AbortSignal) as AbortSignal,
+    })
   })
 
   it('sends a body as JSON', async () => {
@@ -43,6 +47,7 @@ describe('request', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{"name":"Website"}',
+      signal: expect.any(AbortSignal) as AbortSignal,
     })
   })
 
@@ -87,6 +92,24 @@ describe('request', () => {
     expect(error.message).toBe(GENERAL_MESSAGE)
     expect(error.fieldErrors).toEqual([])
     expect(error.cause).toBe(cause)
+  })
+
+  it('AC-001-24: a request without an answer is given up after 10 seconds', async () => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'TimeoutError')))
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = requestError()
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000)
+    controller.abort()
+
+    expect((await result).message).toBe(GENERAL_MESSAGE)
   })
 
   it.each([

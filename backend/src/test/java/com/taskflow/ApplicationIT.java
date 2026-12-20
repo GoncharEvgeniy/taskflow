@@ -14,9 +14,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -82,17 +84,41 @@ class ApplicationIT {
     @ValueSource(strings = {"DB_URL", "DB_USERNAME", "DB_PASSWORD"})
     @DisplayName("T005: startup fails with a message naming the setting that is not set")
     void failsWhenSettingIsMissing(String missing) {
+        assertStartupNames(missing, settingsWithout(missing).toArray(String[]::new));
+    }
+
+    @ParameterizedTest(name = "{0}=\"{1}\"")
+    @CsvSource({"DB_URL, ''", "DB_URL, '   '", "DB_USERNAME, ''", "DB_PASSWORD, ''"})
+    @DisplayName("T005: startup fails with a message naming a setting that is set but blank")
+    void failsWhenSettingIsBlank(String blank, String value) {
+        assertStartupNames(
+                blank,
+                Stream.concat(settingsWithout(blank), Stream.of("--" + blank + "=" + value))
+                        .toArray(String[]::new));
+    }
+
+    private static Stream<String> settingsWithout(String name) {
         // Nothing listens on port 1, so a missing check cannot reach a real database.
-        String[] otherSettings = Stream.of(
+        return Stream.of(
                         "--DB_URL=jdbc:postgresql://localhost:1/unused",
                         "--DB_USERNAME=unused",
                         "--DB_PASSWORD=unused")
-                .filter(setting -> !setting.startsWith("--" + missing + "="))
+                .filter(setting -> !setting.startsWith("--" + name + "="));
+    }
+
+    private static void assertStartupNames(String setting, String... settings) {
+        // Only the packaged settings and these arguments, so that the developer's own settings play no part.
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        SpringApplication application = TaskFlowApplication.application();
+        application.setEnvironment(environment);
+        String[] args = Stream.concat(
+                        Stream.of("--spring.config.location=classpath:/application.yaml"), Stream.of(settings))
                 .toArray(String[]::new);
 
-        assertThatThrownBy(() -> TaskFlowApplication.main(otherSettings))
+        assertThatThrownBy(() -> application.run(args).close())
                 .hasMessageContaining("required")
-                .hasMessageContaining("[" + missing + "]");
+                .hasMessageContaining("[" + setting + "]");
     }
 
     private void insertProject(long ownerId, String name) {

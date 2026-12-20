@@ -20,35 +20,43 @@ export function useProjects() {
   })
 }
 
-export function useCreateProject() {
+/**
+ * Reloads the list after a change. A failed change reloads it too, because the name may belong to a project that is not
+ * shown yet, or the change was saved and only the answer was lost.
+ */
+function useReloadProjects() {
   const queryClient = useQueryClient()
+  const reload = () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY })
+  return {
+    // Returning the promise keeps the dialog open until the list is up to date.
+    onSuccess: reload,
+    // The error message does not wait for the list, unless the project is gone and has to leave it first.
+    onError: (error: Error) => {
+      const reloading = reload()
+      return isProjectGone(error) ? reloading : undefined
+    },
+  }
+}
+
+export function useCreateProject() {
   return useMutation({
     mutationFn: (project: ProjectRequest) =>
       request<ProjectResponse>('POST', PROJECTS_URL, project),
-    // Returning the promise keeps the form open until the list shows the new project.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
+    ...useReloadProjects(),
   })
 }
 
 export function useUpdateProject() {
-  const queryClient = useQueryClient()
-  const reloadProjects = () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY })
   return useMutation({
     mutationFn: ({ id, project }: { id: number; project: ProjectRequest }) =>
       request<ProjectResponse>('PUT', `${PROJECTS_URL}/${id}`, project),
-    // As for create, the form stays open until the list is up to date.
-    onSuccess: reloadProjects,
-    onError: (error) => (isProjectGone(error) ? reloadProjects() : undefined),
+    ...useReloadProjects(),
   })
 }
 
 export function useDeleteProject() {
-  const queryClient = useQueryClient()
-  const reloadProjects = () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY })
   return useMutation({
     mutationFn: (id: number) => request<undefined>('DELETE', `${PROJECTS_URL}/${id}`),
-    // As for create, the dialog stays open until the list is up to date.
-    onSuccess: reloadProjects,
-    onError: (error) => (isProjectGone(error) ? reloadProjects() : undefined),
+    ...useReloadProjects(),
   })
 }

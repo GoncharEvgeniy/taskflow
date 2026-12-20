@@ -26,12 +26,20 @@ public record ProjectRequest(
     private static final String STORABLE = "[^\\x00\\p{Cs}]*";
     private static final String UNSUPPORTED_CHARACTER = "Contains an unsupported character";
 
-    // The frontend uses the same set. strip() and trim() would keep non-breaking spaces.
-    private static final String WHITESPACE = "[\\t-\\r\\p{Z}]";
+    // The frontend uses the same sets. strip() and trim() would keep non-breaking spaces. The zero-width space, word
+    // joiner and byte order mark count as whitespace, because at either end of a text they show nothing.
+    private static final String WHITESPACE = "[\\t-\\r\\p{Z}\\u200B\\u2060\\uFEFF]";
+    // A name of only these would look empty. Inside other text they stay, because emoji and some scripts need them.
+    private static final String INVISIBLE_ONLY = "[\\t-\\r\\p{Z}\\p{Cf}]*";
 
     public ProjectRequest {
-        name = name == null ? null : trim(name);
+        name = name == null ? null : cleanName(name);
         description = description == null || trim(description).isEmpty() ? null : description;
+    }
+
+    private static String cleanName(String name) {
+        String trimmed = trim(name);
+        return trimmed.matches(INVISIBLE_ONLY) ? "" : trimmed;
     }
 
     private static String trim(String text) {

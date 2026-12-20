@@ -3,7 +3,13 @@ import './ProjectDescription.css'
 
 const CLAMPED = 'project-description-clamped'
 
-export function ProjectDescription({ description }: { description: string | null }) {
+interface ProjectDescriptionProps {
+  /** Tells the "Show more" buttons of different projects apart. */
+  projectName: string
+  description: string | null
+}
+
+export function ProjectDescription({ projectName, description }: ProjectDescriptionProps) {
   const textRef = useRef<HTMLParagraphElement>(null)
   const [isLong, setIsLong] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
@@ -33,7 +39,13 @@ export function ProjectDescription({ description }: { description: string | null
         {description}
       </p>
       {isLong && (
-        <button type="button" onClick={() => setIsExpanded(!isExpanded)}>
+        <button
+          type="button"
+          // Starts with the visible text, so that voice control still finds the button by it.
+          aria-label={`${isExpanded ? 'Show less' : 'Show more'} about ${projectName}`}
+          aria-expanded={isExpanded}
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
           {isExpanded ? 'Show less' : 'Show more'}
         </button>
       )}

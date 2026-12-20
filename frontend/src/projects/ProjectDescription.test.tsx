@@ -51,28 +51,42 @@ describe('ProjectDescription', () => {
   it('AC-001-29: text over two lines expands and shortens by keyboard', async () => {
     lines = 3
     const user = userEvent.setup()
-    render(<ProjectDescription description={'one\ntwo\nthree'} />)
+    render(<ProjectDescription projectName="Website" description={'one\ntwo\nthree'} />)
     const text = screen.getByText(/one/)
     expect(text.textContent).toBe('one\ntwo\nthree')
     expect(text).toHaveClass(CLAMPED)
 
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Show more' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Show more about Website' })).toHaveFocus()
     await user.keyboard('{Enter}')
 
     expect(text).not.toHaveClass(CLAMPED)
-    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Show less' })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Show more about Website' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show less about Website' })).toHaveFocus()
 
     await user.keyboard(' ')
 
     expect(text).toHaveClass(CLAMPED)
-    expect(screen.getByRole('button', { name: 'Show more' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Show more about Website' })).toHaveFocus()
+  })
+
+  it('AC-001-29: the control names its project and says whether the text is expanded', async () => {
+    lines = 3
+    const user = userEvent.setup()
+    render(<ProjectDescription projectName="Website" description="Long text" />)
+    const button = screen.getByRole('button', { name: 'Show more about Website' })
+    expect(button).toHaveTextContent(/^Show more$/)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(button)
+
+    expect(button).toHaveAccessibleName('Show less about Website')
+    expect(button).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('AC-001-30: text that fits in two lines has no control', () => {
     lines = 2
-    render(<ProjectDescription description="Short text" />)
+    render(<ProjectDescription projectName="Website" description="Short text" />)
 
     expect(screen.getByText('Short text')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -80,21 +94,21 @@ describe('ProjectDescription', () => {
 
   it('AC-001-30: removing the description removes the text and its control', () => {
     lines = 3
-    const { container, rerender } = render(<ProjectDescription description="Long text" />)
-    expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument()
+    const { container, rerender } = render(<ProjectDescription projectName="Website" description="Long text" />)
+    expect(screen.getByRole('button', { name: 'Show more about Website' })).toBeInTheDocument()
 
-    rerender(<ProjectDescription description={null} />)
+    rerender(<ProjectDescription projectName="Website" description={null} />)
 
     expect(container).toBeEmptyDOMElement()
   })
 
   it('AC-001-29, AC-001-30: a resize adds and removes "Show more"', () => {
     lines = 2
-    render(<ProjectDescription description="Some text" />)
+    render(<ProjectDescription projectName="Website" description="Some text" />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
 
     resizeSoTextTakes(3)
-    expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show more about Website' })).toBeInTheDocument()
 
     resizeSoTextTakes(2)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -103,11 +117,11 @@ describe('ProjectDescription', () => {
   it('AC-001-29, AC-001-30: a resize while expanded keeps "Show less" only while it is needed', async () => {
     lines = 4
     const user = userEvent.setup()
-    render(<ProjectDescription description="Some text" />)
-    await user.click(screen.getByRole('button', { name: 'Show more' }))
+    render(<ProjectDescription projectName="Website" description="Some text" />)
+    await user.click(screen.getByRole('button', { name: 'Show more about Website' }))
 
     resizeSoTextTakes(3)
-    expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show less about Website' })).toBeInTheDocument()
     expect(screen.getByText('Some text')).not.toHaveClass(CLAMPED)
 
     resizeSoTextTakes(2)
@@ -116,18 +130,18 @@ describe('ProjectDescription', () => {
 
   it('AC-001-29, AC-001-30: a changed description is measured again', () => {
     lines = 2
-    const { rerender } = render(<ProjectDescription description="Short text" />)
+    const { rerender } = render(<ProjectDescription projectName="Website" description="Short text" />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
 
     lines = 3
-    rerender(<ProjectDescription description="Longer text" />)
+    rerender(<ProjectDescription projectName="Website" description="Longer text" />)
 
-    expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show more about Website' })).toBeInTheDocument()
   })
 
   it('AC-001-31: formatting code appears as typed', () => {
     lines = 1
-    render(<ProjectDescription description="<b>text</b>" />)
+    render(<ProjectDescription projectName="Website" description="<b>text</b>" />)
 
     expect(screen.getByText('<b>text</b>')).toBeInTheDocument()
   })

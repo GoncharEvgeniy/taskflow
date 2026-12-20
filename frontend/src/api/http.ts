@@ -4,6 +4,8 @@ type Problem = components['schemas']['Problem']
 type FieldProblem = components['schemas']['FieldProblem']
 
 const GENERAL_MESSAGE = 'Something went wrong. Please try again.'
+// Long enough for a slow connection, and short enough that a hung save does not lock its dialog for good.
+const TIMEOUT_MS = 10_000
 
 /** The only error that `request` throws. Its message can be shown to the user. */
 export class ApiError extends Error {
@@ -31,6 +33,8 @@ export async function request<T>(method: string, url: string, body?: unknown): P
   try {
     response = await fetch(url, {
       method,
+      // Also limits reading the answer.
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       ...(body !== undefined && {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

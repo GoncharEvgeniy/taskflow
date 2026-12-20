@@ -11,9 +11,13 @@ interface FormErrors {
   form?: string
 }
 
-// The same rules as the backend's ProjectRequest. trim() differs from this set of whitespace.
+// The same rules as the backend's ProjectRequest. trim() differs from this set of whitespace. The zero-width space,
+// word joiner and byte order mark count too, because at either end of a text they show nothing.
 // The lookbehind tries each run of whitespace only once, so a very long run inside the text stays fast.
-const OUTER_WHITESPACE = /^[\t-\r\p{Z}]+|(?<![\t-\r\p{Z}])[\t-\r\p{Z}]+$/gu
+const OUTER_WHITESPACE =
+  /^[\t-\r\p{Z}\u200B\u2060\uFEFF]+|(?<![\t-\r\p{Z}\u200B\u2060\uFEFF])[\t-\r\p{Z}\u200B\u2060\uFEFF]+$/gu
+// A name of only these would look empty. Inside other text they stay, because emoji and some scripts need them.
+const INVISIBLE_ONLY = /^[\t-\r\p{Z}\p{Cf}]*$/u
 // NUL, or half of an emoji (a lone surrogate)
 const UNSUPPORTED_CHARACTER = /[\0\p{Cs}]/u
 
@@ -68,8 +72,9 @@ export function ProjectForm({ project, onSubmit, onClose }: ProjectFormProps) {
   async function save() {
     if (isSaving) return
 
+    const trimmedName = trim(name)
     const cleaned = {
-      name: trim(name),
+      name: INVISIBLE_ONLY.test(trimmedName) ? '' : trimmedName,
       description: trim(description) === '' ? null : description,
     }
     const invalid = validate(cleaned)
@@ -113,22 +118,33 @@ export function ProjectForm({ project, onSubmit, onClose }: ProjectFormProps) {
           <input
             id={`${id}-name`}
             value={name}
+            readOnly={isSaving}
             onChange={(event) => setName(event.target.value)}
             aria-invalid={errors.name !== undefined}
             aria-describedby={errors.name && `${id}-name-error`}
           />
-          {errors.name && <p id={`${id}-name-error`}>{errors.name}</p>}
+          {/* An alert, so that it is announced even if the focus is already in the field. */}
+          {errors.name && (
+            <p id={`${id}-name-error`} role="alert">
+              {errors.name}
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor={`${id}-description`}>Description (optional)</label>
           <textarea
             id={`${id}-description`}
             value={description}
+            readOnly={isSaving}
             onChange={(event) => setDescription(event.target.value)}
             aria-invalid={errors.description !== undefined}
             aria-describedby={errors.description && `${id}-description-error`}
           />
-          {errors.description && <p id={`${id}-description-error`}>{errors.description}</p>}
+          {errors.description && (
+            <p id={`${id}-description-error`} role="alert">
+              {errors.description}
+            </p>
+          )}
         </div>
         {errors.form && <p role="alert">{errors.form}</p>}
         <button type="submit">{project ? 'Save' : 'Create'}</button>

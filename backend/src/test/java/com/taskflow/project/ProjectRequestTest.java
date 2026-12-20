@@ -44,6 +44,24 @@ class ProjectRequestTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"\u200B", "\uFEFF\u2060", "\u200D \u200E", "\u00AD"})
+    @DisplayName("AC-001-05, AC-001-12: a name of only invisible characters is rejected")
+    void rejectsInvisibleName(String name) {
+        assertThat(errorsForName(name)).containsExactly(NAME_REQUIRED);
+    }
+
+    // Emoji can be built with invisible characters: a flag that ends in tag characters, and a joined pair.
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Team \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC7F", "\uD83D\uDC68\u200D\uD83D\uDC69 home"
+    })
+    @DisplayName("AC-001-06: invisible characters that are part of an emoji are kept")
+    void keepsInvisibleCharactersInEmoji(String name) {
+        assertThat(new ProjectRequest(name, null).name()).isEqualTo(name);
+        assertThat(errorsForName(name)).isEmpty();
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {1, 100})
     @DisplayName("AC-001-06: names of 1 and 100 characters are accepted")
     void acceptsNameAtLimits(int length) {
@@ -69,7 +87,7 @@ class ProjectRequestTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {" My  site ", "\u00A0My  site\u00A0", "\tMy  site\t", "\r\n\u2003My  site \u00A0\t\n"})
+    @ValueSource(strings = {" My  site ", "\u00A0My  site\u00A0", "\tMy  site\t", "\r\n\u2003My  site \u00A0\t\n", "\u200BMy  site\uFEFF\u2060"})
     @DisplayName("AC-001-08: whitespace of any kind around a name is removed, and whitespace inside it is kept")
     void trimsName(String name) {
         assertThat(new ProjectRequest(name, null).name()).isEqualTo("My  site");
@@ -97,7 +115,7 @@ class ProjectRequestTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "   ", "\u00A0\t\r\n"})
+    @ValueSource(strings = {"", "   ", "\u00A0\t\r\n", "\u200B\uFEFF"})
     @DisplayName("AC-001-04, AC-001-26: a missing or blank description becomes null and is accepted")
     void turnsBlankDescriptionIntoNull(String description) {
         assertThat(new ProjectRequest("Website", description).description()).isNull();

@@ -38,7 +38,8 @@ Versions were checked on Maven Central, the npm registry and Docker Hub on this 
 - **Decision**: `ProjectRequest` trims the name and turns a blank description into "none" when it is created, so validation sees the cleaned values. The form applies the same rules before sending. Inputs do not use `maxlength`.
 - **Rationale**: Trimming before validation is what FR-002 asks for. `maxlength` would silently cut pasted text instead of showing the error that AC-001-07 and AC-001-09 require.
 - **Counting**: Both sides count code points, as PostgreSQL does: `@CodePointLength` in Java and `[...text].length` in JavaScript. `@Size` and `.length` would count most emoji as two.
-- **Trimming**: Both sides remove `[\t-\r\p{Z}]` from each end, and use the same rule to decide whether a description is blank. The built-in `strip()` and `trim()` differ on non-breaking spaces.
+- **Trimming**: Both sides remove `[\t-\r\p{Z}\u200B\u2060\uFEFF]` from each end, and use the same rule to decide whether a description is blank. The built-in `strip()` and `trim()` differ on non-breaking spaces.
+- **Invisible names**: A name of only whitespace and format characters (`\p{Cf}`) counts as empty. Inside other text those characters stay, because emoji and some scripts need them.
 - **Characters that cannot be stored**: PostgreSQL cannot store the NUL character, and its driver would silently turn half of an emoji (an unpaired surrogate) into "?". A name or description containing either is rejected as invalid (400).
 
 ## 5. API shape
@@ -66,9 +67,10 @@ Versions were checked on Maven Central, the npm registry and Docker Hub on this 
 
 ## 9. Frontend state and forms
 
-- **Decision**: TanStack Query loads the list and refetches it after each change. Forms use React state. There are no optimistic updates. A 404 on edit or delete shows a message and refetches the list.
+- **Decision**: TanStack Query loads the list and refetches it after each change. Forms use React state. There are no optimistic updates. A failed change also refetches the list, because the server may know more than the page does. A 404 on edit or delete shows a message.
 - **Rationale**: The list changes only after the server confirms, which is what AC-001-24 requires.
 - **Retries**: Automatic retries are turned off, so a failed load shows the error and its retry button at once.
+- **Timeout**: A request without an answer fails after 10 seconds, so that a hung save does not keep its dialog locked.
 - **Alternatives considered**: A form library, rejected for two fields. A mocking library for tests, rejected because replacing `fetch` is enough for four calls.
 
 ## 10. Long descriptions
@@ -89,7 +91,7 @@ Versions were checked on Maven Central, the npm registry and Docker Hub on this 
 - **Rationale**: The browser sees one address, so no CORS setup is needed. `CLAUDE.md` already names this Compose file.
 - **Details**:
   - The PostgreSQL 18 image stores data in a versioned folder, so the volume must be mounted at `/var/lib/postgresql`, not `/var/lib/postgresql/data`.
-  - The backend reads `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. `TaskFlowApplication` declares them with `setRequiredProperties`, because Spring Boot otherwise keeps an unresolved `${...}` as literal text. The frontend container checks `BACKEND_URL` in an entrypoint script. Compose reads the password from a git-ignored `.env`.
+  - The backend reads `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. `TaskFlowApplication` stops the startup if one is missing or blank, because Spring Boot otherwise keeps an unresolved `${...}` as literal text. The frontend container checks in an entrypoint script that `BACKEND_URL` is set and has no path. Compose reads the password from a git-ignored `.env`.
   - Actuator provides the liveness and readiness endpoints.
 
 ## 13. Frontend API types

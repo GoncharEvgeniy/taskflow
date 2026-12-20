@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { ProjectDescription } from './ProjectDescription'
 import { ProjectForm } from './ProjectForm'
@@ -21,6 +21,16 @@ export function ProjectsPage() {
   const [projectToDelete, setProjectToDelete] = useState<ProjectResponse>()
   /** Why the last action closed its dialog without being done. */
   const [notice, setNotice] = useState<string>()
+  const newProjectButton = useRef<HTMLButtonElement>(null)
+  /** Set when a project is gone, and with it the button that opened the dialog. */
+  const isProjectRemoved = useRef(false)
+
+  /** Called once a dialog has closed. Without this, the focus would be left on the page body. */
+  function keepFocus() {
+    if (!isProjectRemoved.current) return
+    isProjectRemoved.current = false
+    newProjectButton.current?.focus()
+  }
 
   return (
     <main>
@@ -39,6 +49,7 @@ export function ProjectsPage() {
         <>
           {/* One button for both cases, so focus can return to it after the first project is created. */}
           <button
+            ref={newProjectButton}
             type="button"
             onClick={() => {
               setNotice(undefined)
@@ -51,7 +62,7 @@ export function ProjectsPage() {
             {projects.map((project) => (
               <li key={project.id}>
                 <h2>{project.name}</h2>
-                <ProjectDescription description={project.description} />
+                <ProjectDescription projectName={project.name} description={project.description} />
                 <button
                   type="button"
                   aria-label={`Edit ${project.name}`}
@@ -90,9 +101,13 @@ export function ProjectsPage() {
               // Nothing is left to edit, so let the form close and explain why on the page.
               if (!isProjectGone(error)) throw error
               setNotice(error.message)
+              isProjectRemoved.current = true
             }
           }}
-          onClose={() => setEditedProject(undefined)}
+          onClose={() => {
+            setEditedProject(undefined)
+            keepFocus()
+          }}
         />
       )}
       {projectToDelete && (
@@ -106,8 +121,12 @@ export function ProjectsPage() {
               if (!isProjectGone(error)) throw error
               setNotice(error.message)
             }
+            isProjectRemoved.current = true
           }}
-          onClose={() => setProjectToDelete(undefined)}
+          onClose={() => {
+            setProjectToDelete(undefined)
+            keepFocus()
+          }}
         />
       )}
     </main>
