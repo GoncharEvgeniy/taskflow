@@ -125,8 +125,8 @@ If a new test passes straight away, find out why before going on. Name each test
 
 ### Backend
 
-- [ ] T033 [P] [US3] Add failing delete tests to `backend/src/test/java/com/taskflow/project/ProjectServiceTest.java`: the owner's project is deleted (AC-001-17); a missing project or another owner's project gives `ProjectNotFoundException` and deletes nothing (AC-001-21)
-- [ ] T034 [US3] Make T033 pass with delete in `backend/src/main/java/com/taskflow/project/ProjectService.java`
+- [X] T033 [P] [US3] Add failing delete tests to `backend/src/test/java/com/taskflow/project/ProjectServiceTest.java`: the owner's project is deleted (AC-001-17); a missing project or another owner's project gives `ProjectNotFoundException` and deletes nothing (AC-001-21)
+- [X] T034 [US3] Make T033 pass with delete in `backend/src/main/java/com/taskflow/project/ProjectService.java`
 - [ ] T035 [US3] Add failing API tests for `DELETE /api/v1/projects/{id}` to `backend/src/test/java/com/taskflow/project/ProjectApiIT.java`: 204, with other projects unchanged (AC-001-17); the name can be used again (AC-001-20); a second delete gives 404 (AC-001-21)
 - [ ] T036 [US3] Make T035 pass with the delete operation in `backend/src/main/java/com/taskflow/project/ProjectController.java`
 

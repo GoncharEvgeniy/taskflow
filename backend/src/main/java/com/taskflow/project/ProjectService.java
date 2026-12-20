@@ -32,10 +32,17 @@ public class ProjectService {
     }
 
     public Project update(long id, ProjectRequest request) {
-        Project project = repository.findByIdAndOwnerId(id, currentUser.id())
-                .orElseThrow(ProjectNotFoundException::new);
+        Project project = find(id);
         project.update(request.name(), request.description());
         return save(project);
+    }
+
+    public void delete(long id) {
+        repository.delete(find(id));
+    }
+
+    private Project find(long id) {
+        return repository.findByIdAndOwnerId(id, currentUser.id()).orElseThrow(ProjectNotFoundException::new);
     }
 
     /** Only the index can pick one winner when two requests use the same name at once, so there is no check before. */

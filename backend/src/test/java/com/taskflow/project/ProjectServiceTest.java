@@ -177,6 +177,27 @@ class ProjectServiceTest {
         assertThat(result.getDescription()).isNull();
     }
 
+    @Test
+    @DisplayName("AC-001-17: deleting removes the current user's project")
+    void deletesProject() {
+        Project project = existingProject();
+
+        service.delete(PROJECT_ID);
+
+        verify(repository).delete(project);
+    }
+
+    @Test
+    @DisplayName("AC-001-21: deleting a missing project or another owner's project is reported as not found")
+    void reportsMissingProjectOnDelete() {
+        // The query includes the owner, so both cases look the same to the service: nothing is found.
+        when(repository.findByIdAndOwnerId(PROJECT_ID, USER_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(PROJECT_ID)).isInstanceOf(ProjectNotFoundException.class);
+
+        verify(repository, never()).delete(any());
+    }
+
     /** A stored project that the repository finds only for the current user. */
     private Project existingProject() {
         Project project = new Project(USER_ID, "Website", "New company site", CREATED_AT);
