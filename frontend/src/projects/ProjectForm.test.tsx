@@ -1,0 +1,192 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/http'
+import { ProjectForm } from './ProjectForm'
+
+type OnSubmit = Parameters<typeof ProjectForm>[0]['onSubmit']
+
+const NAME_REQUIRED = 'Name is required'
+const NAME_TOO_LONG = 'Name must be at most 100 characters'
+const DESCRIPTION_TOO_LONG = 'Description must be at most 1,000 characters'
+const UNSUPPORTED_CHARACTER = 'Contains an unsupported character'
+
+const nameField = () => screen.getByRole('textbox', { name: 'Name' })
+const descriptionField = () => screen.getByRole('textbox', { name: 'Description (optional)' })
+
+function openForm(onSubmit = vi.fn<OnSubmit>().mockResolvedValue(undefined)) {
+  const user = userEvent.setup()
+  const onClose = vi.fn<() => void>()
+  render(<ProjectForm onSubmit={onSubmit} onClose={onClose} />)
+
+  // Pasting is fast for long text, and would be cut short if a field had a maxlength.
+  async function fillIn(field: HTMLElement, text: string) {
+    await user.clear(field)
+    if (text) await user.paste(text)
+  }
+  const submit = () => user.click(screen.getByRole('button', { name: 'Create' }))
+
+  return { user, onSubmit, onClose, fillIn, submit }
+}
+
+describe('ProjectForm for create', () => {
+  it('AC-001-03: a name and description are sent and the form closes', async () => {
+    const { onSubmit, onClose, fillIn, submit } = openForm()
+    expect(screen.getByRole('dialog', { name: 'Create project' })).toBeInTheDocument()
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), ' First line\nSecond line ')
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+      name: 'Website',
+      description: ' First line\nSecond line ',
+    })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['missing', ''],
+    ['blank', ' \n\u00a0'],
+  ])('AC-001-04: a %s description is sent as none', async (_case, description) => {
+    const { onSubmit, fillIn, submit } = openForm()
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), description)
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: 'Website', description: null })
+  })
+
+  it.each([
+    ['AC-001-05: an empty name', '', NAME_REQUIRED],
+    ['AC-001-05: a name of only spaces', '   ', NAME_REQUIRED],
+    ['AC-001-05: a name of only non-breaking spaces and tabs', '\u00a0\t\u00a0', NAME_REQUIRED],
+    ['AC-001-07: a name of 101 characters', 'a'.repeat(101), NAME_TOO_LONG],
+    ['AC-001-07: a name of 101 emoji', '😀'.repeat(101), NAME_TOO_LONG],
+    ['a name with a NUL character', 'a\0b', UNSUPPORTED_CHARACTER],
+    ['a name with half an emoji', 'a\ud83d', UNSUPPORTED_CHARACTER],
+  ])('%s is rejected', async (_case, name, message) => {
+    const { onSubmit, onClose, fillIn, submit } = openForm()
+
+    await fillIn(nameField(), name)
+    await submit()
+
+    expect(nameField()).toBeInvalid()
+    expect(nameField()).toHaveAccessibleDescription(message)
+    expect(descriptionField()).toBeValid()
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['AC-001-06: a name of 1 character', 'a', 'a'],
+    ['AC-001-06: a name of 100 characters', 'a'.repeat(100), 'a'.repeat(100)],
+    ['AC-001-06: a name of 100 emoji', '😀'.repeat(100), '😀'.repeat(100)],
+    ['AC-001-08: a name in non-breaking spaces and tabs', '\u00a0\t My site \t\u00a0', 'My site'],
+  ])('%s is sent', async (_case, typed, sent) => {
+    const { onSubmit, fillIn, submit } = openForm()
+
+    await fillIn(nameField(), typed)
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: sent, description: null })
+  })
+
+  it('AC-001-08: a taken name shows the error beside the name until the next submit', async () => {
+    const taken = new ApiError('Name is already in use.', 409, [
+      { field: 'name', message: 'Name is already in use' },
+    ])
+    const { onSubmit, onClose, fillIn, submit } = openForm(
+      vi.fn<OnSubmit>().mockRejectedValueOnce(taken).mockResolvedValue(undefined),
+    )
+
+    await fillIn(nameField(), 'Website')
+    await submit()
+
+    expect(nameField()).toBeInvalid()
+    expect(nameField()).toHaveAccessibleDescription('Name is already in use')
+    expect(nameField()).toHaveValue('Website')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await fillIn(nameField(), 'Mobile')
+    await submit()
+
+    // The form is closed now, so its fields no longer have a role.
+    expect(screen.getByLabelText('Name')).toBeValid()
+    expect(onSubmit).toHaveBeenLastCalledWith({ name: 'Mobile', description: null })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['AC-001-09: a description of 1,001 characters', 'a'.repeat(1001), DESCRIPTION_TOO_LONG],
+    ['a description with a NUL character', 'a\0b', UNSUPPORTED_CHARACTER],
+  ])('%s is rejected', async (_case, description, message) => {
+    const { onSubmit, fillIn, submit } = openForm()
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), description)
+    await submit()
+
+    expect(descriptionField()).toBeInvalid()
+    expect(descriptionField()).toHaveAccessibleDescription(message)
+    expect(nameField()).toBeValid()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('AC-001-09: a description of 1,000 emoji is sent', async () => {
+    const { onSubmit, fillIn, submit } = openForm()
+    const description = '😀'.repeat(1000)
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), description)
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: 'Website', description })
+  })
+
+  it('AC-001-24: an unexpected failure shows a message, keeps the text and allows another try', async () => {
+    const message = 'Something went wrong. Please try again.'
+    const { onSubmit, onClose, fillIn, submit } = openForm(
+      vi.fn<OnSubmit>().mockRejectedValueOnce(new ApiError(message, 500)).mockResolvedValue(undefined),
+    )
+
+    await fillIn(nameField(), 'Website')
+    await fillIn(descriptionField(), 'Our site')
+    await submit()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(nameField()).toHaveValue('Website')
+    expect(descriptionField()).toHaveValue('Our site')
+    expect(onClose).not.toHaveBeenCalled()
+
+    await submit()
+
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('AC-001-03: submitting again while the first request is running sends only one', async () => {
+    const { user, onSubmit, fillIn, submit } = openForm(
+      vi.fn<OnSubmit>().mockReturnValue(new Promise(() => {})),
+    )
+
+    await fillIn(nameField(), 'Website')
+    await submit()
+    await submit()
+    await user.type(nameField(), '{Enter}')
+
+    expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it('cancel closes the form and sends nothing', async () => {
+    const { user, onSubmit, onClose, fillIn } = openForm()
+
+    await fillIn(nameField(), 'Website')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})

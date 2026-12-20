@@ -1,0 +1,129 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { ApiError } from '../api/http'
+import type { components } from '../api/types'
+
+type ProjectRequest = components['schemas']['ProjectRequest']
+
+interface FormErrors {
+  name?: string
+  description?: string
+  /** A failure that does not belong to a field. */
+  form?: string
+}
+
+// The same rules as the backend's ProjectRequest. trim() differs from this set of whitespace.
+// The lookbehind tries each run of whitespace only once, so a very long run inside the text stays fast.
+const OUTER_WHITESPACE = /^[\t-\r\p{Z}]+|(?<![\t-\r\p{Z}])[\t-\r\p{Z}]+$/gu
+// NUL, or half of an emoji (a lone surrogate)
+const UNSUPPORTED_CHARACTER = /[\0\p{Cs}]/u
+
+function trim(text: string) {
+  return text.replace(OUTER_WHITESPACE, '')
+}
+
+function checkText(label: string, text: string, maxLength: number) {
+  // Spreading counts code points, as the backend does; .length counts most emoji as two.
+  if ([...text].length > maxLength) {
+    return `${label} must be at most ${maxLength.toLocaleString('en-US')} characters`
+  }
+  if (UNSUPPORTED_CHARACTER.test(text)) return 'Contains an unsupported character'
+}
+
+function validate({ name, description }: ProjectRequest): FormErrors {
+  return {
+    name: name === '' ? 'Name is required' : checkText('Name', name, 100),
+    description: checkText('Description', description ?? '', 1000),
+  }
+}
+
+function toFormErrors({ message, fieldErrors }: ApiError): FormErrors {
+  const name = fieldErrors.find(({ field }) => field === 'name')?.message
+  const description = fieldErrors.find(({ field }) => field === 'description')?.message
+  return name || description ? { name, description } : { form: message }
+}
+
+interface ProjectFormProps {
+  /** Saves the project. Must reject with an ApiError if that fails. */
+  onSubmit: (project: ProjectRequest) => Promise<unknown>
+  /** Called after a save, a cancel or the Escape key. */
+  onClose: () => void
+}
+
+export function ProjectForm({ onSubmit, onClose }: ProjectFormProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [isSaving, setIsSaving] = useState(false)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    // Strict Mode runs effects twice, and the dialog is already open the second time.
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+
+  async function save() {
+    if (isSaving) return
+
+    const project = {
+      name: trim(name),
+      description: trim(description) === '' ? null : description,
+    }
+    const invalid = validate(project)
+    setErrors(invalid)
+    if (invalid.name || invalid.description) return
+
+    setIsSaving(true)
+    try {
+      await onSubmit(project)
+    } catch (error) {
+      setIsSaving(false)
+      if (!(error instanceof ApiError)) throw error
+      setErrors(toFormErrors(error))
+      return
+    }
+    // The dialog's close event calls onClose. The ref is null if the form is already gone.
+    dialogRef.current?.close()
+  }
+
+  return (
+    <dialog ref={dialogRef} aria-labelledby={`${id}-title`} onClose={onClose}>
+      <h2 id={`${id}-title`}>Create project</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+      >
+        <div>
+          <label htmlFor={`${id}-name`}>Name</label>
+          <input
+            id={`${id}-name`}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            aria-invalid={errors.name !== undefined}
+            aria-describedby={errors.name && `${id}-name-error`}
+          />
+          {errors.name && <p id={`${id}-name-error`}>{errors.name}</p>}
+        </div>
+        <div>
+          <label htmlFor={`${id}-description`}>Description (optional)</label>
+          <textarea
+            id={`${id}-description`}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            aria-invalid={errors.description !== undefined}
+            aria-describedby={errors.description && `${id}-description-error`}
+          />
+          {errors.description && <p id={`${id}-description-error`}>{errors.description}</p>}
+        </div>
+        {errors.form && <p role="alert">{errors.form}</p>}
+        <button type="submit">Create</button>
+        <button type="button" onClick={() => dialogRef.current?.close()}>
+          Cancel
+        </button>
+      </form>
+    </dialog>
+  )
+}
