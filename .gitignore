@@ -18,4 +18,5 @@ dist/
 # OS
 Thumbs.db
 
-backend/config/application-dev.yaml
+# Local backend settings and secrets
+backend/config/

@@ -54,6 +54,14 @@ function problem(status: number, detail: string) {
   )
 }
 
+// What a proxy sends when it cannot reach the API. It says nothing about the project.
+function proxyNotFound() {
+  return new Response('<h1>Not Found</h1>', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html' },
+  })
+}
+
 function openApp(path = '/projects') {
   window.history.replaceState(null, '', path)
   return render(<App />)
@@ -289,6 +297,18 @@ describe('ProjectsPage edit', () => {
     expect(screen.getByRole('heading', { name: 'Website' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Shop' })).not.toBeInTheDocument()
   })
+
+  it('AC-001-24: a 404 that is not from the API keeps the form open with its text', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openEditForm('Website')
+
+    await replaceText(user, 'Name', 'Shop')
+    fetchMock.mockResolvedValueOnce(proxyNotFound())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Shop')
+  })
 })
 
 describe('ProjectsPage delete', () => {
@@ -374,5 +394,16 @@ describe('ProjectsPage delete', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
     expect(screen.getByRole('dialog', { name: 'Delete project' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Website' })).toBeInTheDocument()
+  })
+
+  it('AC-001-24: a 404 that is not from the API keeps the dialog open', async () => {
+    const fetchMock = stubBackend(mobile, website)
+    const user = await openDeleteDialog('Website')
+
+    fetchMock.mockResolvedValueOnce(proxyNotFound())
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(screen.getByRole('dialog', { name: 'Delete project' })).toBeInTheDocument()
   })
 })

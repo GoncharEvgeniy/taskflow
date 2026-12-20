@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/http'
@@ -183,6 +183,38 @@ describe('ProjectForm for create', () => {
     await user.type(nameField(), '{Enter}')
 
     expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it('AC-001-24: cancel and Escape wait while the save is running, so a failure keeps the text', async () => {
+    let fail!: (error: ApiError) => void
+    const { user, onClose, fillIn, submit } = openForm(
+      vi.fn<OnSubmit>().mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject
+        }),
+      ),
+    )
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog')
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    expect(dialog).toHaveAttribute('closedby', 'closerequest')
+
+    await fillIn(nameField(), 'Website')
+    await submit()
+    await user.click(cancel)
+
+    expect(cancel).toBeDisabled()
+    expect(dialog).toHaveAttribute('closedby', 'none')
+    // Browsers without closedby still send cancel for Escape.
+    expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false)
+    expect(onClose).not.toHaveBeenCalled()
+
+    fail(new ApiError('Something went wrong. Please try again.', 500))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(nameField()).toHaveValue('Website')
+    expect(dialog).toHaveAttribute('closedby', 'closerequest')
+    await user.click(cancel)
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('cancel closes the form and sends nothing', async () => {

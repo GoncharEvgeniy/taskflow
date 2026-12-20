@@ -8,7 +8,7 @@ const GENERAL_MESSAGE = 'Something went wrong. Please try again.'
 /** The only error that `request` throws. Its message can be shown to the user. */
 export class ApiError extends Error {
   override readonly name = 'ApiError'
-  /** Undefined when no response arrived. */
+  /** Undefined unless the API itself reported the error. A proxy's 404, for example, says nothing about a project. */
   readonly status: number | undefined
   readonly fieldErrors: FieldProblem[]
 
@@ -26,7 +26,7 @@ export class ApiError extends Error {
 
 /** Sends a request and returns its JSON body, or undefined for an empty 204 response. */
 export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  let response: Response | undefined
+  let response: Response
   let problem: Problem
   try {
     response = await fetch(url, {
@@ -43,7 +43,7 @@ export async function request<T>(method: string, url: string, body?: unknown): P
     }
     problem = (await response.json()) as Problem
   } catch (cause) {
-    throw new ApiError(GENERAL_MESSAGE, response?.status, [], { cause })
+    throw new ApiError(GENERAL_MESSAGE, undefined, [], { cause })
   }
   throw new ApiError(problem.detail, response.status, problem.errors)
 }

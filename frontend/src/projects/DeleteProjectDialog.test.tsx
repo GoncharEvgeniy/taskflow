@@ -56,6 +56,36 @@ describe('DeleteProjectDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('AC-001-18, AC-001-24: cancel and Escape wait while the delete is running', async () => {
+    let fail!: (error: ApiError) => void
+    const { user, onClose, confirm } = openDialog(
+      vi.fn<OnConfirm>().mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject
+        }),
+      ),
+    )
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog')
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    expect(dialog).toHaveAttribute('closedby', 'closerequest')
+
+    await confirm()
+    await user.click(cancel)
+
+    expect(cancel).toBeDisabled()
+    expect(dialog).toHaveAttribute('closedby', 'none')
+    // Browsers without closedby still send cancel for Escape.
+    expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false)
+    expect(onClose).not.toHaveBeenCalled()
+
+    fail(new ApiError('Something went wrong. Please try again.', 500))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong.')
+    expect(dialog).toHaveAttribute('closedby', 'closerequest')
+    await user.click(cancel)
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('AC-001-18: cancel closes the dialog and deletes nothing', async () => {
     const { user, onConfirm, onClose } = openDialog()
 

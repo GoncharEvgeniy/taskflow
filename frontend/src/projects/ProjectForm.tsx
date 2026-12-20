@@ -90,7 +90,17 @@ export function ProjectForm({ project, onSubmit, onClose }: ProjectFormProps) {
   }
 
   return (
-    <dialog ref={dialogRef} aria-labelledby={`${id}-title`} onClose={onClose}>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={`${id}-title`}
+      // A running save cannot be taken back, so the form stays open to keep the text if it fails.
+      // Chrome can close it on Escape despite onCancel; browsers without closedby need onCancel.
+      closedby={isSaving ? 'none' : 'closerequest'}
+      onCancel={(event) => {
+        if (isSaving) event.preventDefault()
+      }}
+      onClose={onClose}
+    >
       <h2 id={`${id}-title`}>{project ? 'Edit project' : 'Create project'}</h2>
       <form
         onSubmit={(event) => {
@@ -122,7 +132,7 @@ export function ProjectForm({ project, onSubmit, onClose }: ProjectFormProps) {
         </div>
         {errors.form && <p role="alert">{errors.form}</p>}
         <button type="submit">{project ? 'Save' : 'Create'}</button>
-        <button type="button" onClick={() => dialogRef.current?.close()}>
+        <button type="button" disabled={isSaving} onClick={() => dialogRef.current?.close()}>
           Cancel
         </button>
       </form>

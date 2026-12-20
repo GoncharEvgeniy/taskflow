@@ -91,16 +91,17 @@ describe('request', () => {
 
   it.each([
     ['an HTML error page', 502, 'text/html', '<h1>Bad Gateway</h1>'],
+    ['a 404 page from a proxy', 404, 'text/html', '<h1>Not Found</h1>'],
     ['a malformed problem', 500, 'application/problem+json', '{"title":'],
     ['a successful response that is not JSON', 200, 'text/html', '<!doctype html>'],
   ])(
-    'AC-001-23, AC-001-24: %s becomes an ApiError with a general message',
+    'AC-001-23, AC-001-24: %s becomes an ApiError with a general message and no status',
     async (_name, status, contentType, body) => {
       stubFetch(new Response(body, { status, headers: { 'Content-Type': contentType } }))
 
       const error = await requestError()
 
-      expect(error.status).toBe(status)
+      expect(error.status).toBeUndefined()
       expect(error.message).toBe(GENERAL_MESSAGE)
       expect(error.fieldErrors).toEqual([])
     },

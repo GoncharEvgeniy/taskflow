@@ -43,6 +43,12 @@ export function DeleteProjectDialog({ projectName, onConfirm, onClose }: DeleteP
       ref={dialogRef}
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-warning`}
+      // A running delete cannot be taken back, so the dialog stays open to show how it ends.
+      // Chrome can close it on Escape despite onCancel; browsers without closedby need onCancel.
+      closedby={isDeleting ? 'none' : 'closerequest'}
+      onCancel={(event) => {
+        if (isDeleting) event.preventDefault()
+      }}
       onClose={onClose}
     >
       <h2 id={`${id}-title`}>Delete project</h2>
@@ -51,7 +57,7 @@ export function DeleteProjectDialog({ projectName, onConfirm, onClose }: DeleteP
       </p>
       {error && <p role="alert">{error}</p>}
       {/* Cancel is first because the browser focuses the first button, and a stray Enter must not delete. */}
-      <button type="button" onClick={() => dialogRef.current?.close()}>
+      <button type="button" disabled={isDeleting} onClick={() => dialogRef.current?.close()}>
         Cancel
       </button>
       <button type="button" onClick={() => void confirm()}>
