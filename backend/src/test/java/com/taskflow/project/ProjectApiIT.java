@@ -38,6 +38,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Not transactional, so that every request commits as it does in production. */
@@ -331,6 +332,51 @@ class ProjectApiIT {
                 .andExpect(jsonPath("$[*].description").value(contains("From the second tab")));
     }
 
+    @Test
+    @DisplayName("AC-001-17: deleting gives 204 with no body and leaves the other projects unchanged")
+    void deletesProject() throws Exception {
+        createAndGetId("First", "One");
+        String first = listBody();
+        long id = createAndGetId("Second", "Two");
+
+        delete(id).andExpect(status().isNoContent()).andExpect(content().string(""));
+
+        assertThat(listBody()).isEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("AC-001-20: the name of a deleted project can be used again")
+    void reusesNameOfDeletedProject() throws Exception {
+        long id = createAndGetId("Website", null);
+        delete(id).andExpect(status().isNoContent());
+
+        create("Website", null).andExpect(status().isCreated());
+
+        list().andExpect(jsonPath("$[*].name").value(contains("Website")));
+    }
+
+    @Test
+    @DisplayName("AC-001-21: deleting a project a second time gives 404")
+    void reportsDeletedProjectOnDelete() throws Exception {
+        long id = createAndGetId("Website", null);
+        delete(id).andExpect(status().isNoContent());
+
+        expectNotFound(delete(id));
+    }
+
+    @Test
+    @DisplayName("AC-001-21: deleting another owner's project gives 404 and keeps it")
+    void hidesOtherOwnersProjectOnDelete() throws Exception {
+        jdbc.update("insert into app_user (id) values (?)", OTHER_OWNER_ID);
+        Long id = jdbc.queryForObject(
+                "insert into project (owner_id, name, created_at) values (?, 'Website', now()) returning id",
+                Long.class, OTHER_OWNER_ID);
+
+        expectNotFound(delete(id));
+
+        assertThat(jdbc.queryForObject("select count(*) from project where id = ?", Integer.class, id)).isEqualTo(1);
+    }
+
     private ResultActions list() throws Exception {
         return mockMvc.perform(get(PROJECTS)).andExpect(status().isOk());
     }
@@ -356,6 +402,10 @@ class ProjectApiIT {
         return mockMvc.perform(put(PROJECTS + "/" + id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody(name, description)));
+    }
+
+    private ResultActions delete(long id) throws Exception {
+        return mockMvc.perform(MockMvcRequestBuilders.delete(PROJECTS + "/" + id));
     }
 
     private String requestBody(String name, String description) {
