@@ -7,6 +7,10 @@
       "Bash(git status)",
       "Bash(git diff:*)"
     ],
-    "deny": ["Read(./.env)", "Read(./**/.env)"]
+    "deny": [
+      "Read(./.env)",
+      "Read(./**/.env)",
+      "Read(./backend/config/application-dev.yaml)"
+    ]
   }
 }

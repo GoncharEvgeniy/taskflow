@@ -17,3 +17,5 @@ dist/
 
 # OS
 Thumbs.db
+
+backend/config/application-dev.yaml
