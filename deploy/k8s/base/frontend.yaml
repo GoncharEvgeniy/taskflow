@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: frontend }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: frontend } }
+  template:
+    metadata: { labels: { app: frontend } }
+    spec:
+      containers:
+        - name: frontend
+          image: ghcr.io/goncharevgeniy/taskflow-frontend:latest
+          ports: [{ containerPort: 8080 }]
+          env:
+            # The Service's cluster IP never changes, so nginx resolving it once at startup is fine here.
+            - { name: BACKEND_URL, value: "http://backend:8080" }
+          readinessProbe:
+            httpGet: { path: /, port: 8080 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }                    # pid file and temp dirs
+            - { name: conf, mountPath: /etc/nginx/conf.d }      # the entrypoint writes default.conf from the template here
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: conf, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: frontend }
+spec:
+  selector: { app: frontend }
+  ports: [{ port: 80, targetPort: 8080 }]
