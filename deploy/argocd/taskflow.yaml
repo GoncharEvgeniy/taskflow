@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskflow
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/GoncharEvgeniy/taskflow.git
+    targetRevision: main
+    path: deploy/k8s/overlays/local   # a cloud cluster gets its own Application on overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: taskflow
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
