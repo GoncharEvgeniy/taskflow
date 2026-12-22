@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    paths-ignore: ['deploy/k8s/overlays/**']   # tag bumps and their reverts need no new images
 
 permissions:
   contents: read
@@ -87,6 +88,37 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  release:
+    needs: [ images ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production                       # waits for your approval
+    concurrency: { group: release, cancel-in-progress: false }
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app.outputs.token }}
+      - run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - name: Pin both overlays to this commit's images
+        run: |
+          for o in local prod; do
+            (cd "deploy/k8s/overlays/$o" && kustomize edit set image \
+              "ghcr.io/$OWNER/taskflow-backend:$GITHUB_SHA" \
+              "ghcr.io/$OWNER/taskflow-frontend:$GITHUB_SHA")
+          done
+          git diff --quiet && { echo "Already pinned to $GITHUB_SHA"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deploy: $GITHUB_SHA [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
 
   k8s:
     runs-on: ubuntu-latest
