@@ -1,13 +1,18 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources: [../../base]
+resources:
+- ../../base
 images:
-  - { name: ghcr.io/goncharevgeniy/taskflow-backend, newTag: latest }
-  - { name: ghcr.io/goncharevgeniy/taskflow-frontend, newTag: latest }
+- name: ghcr.io/goncharevgeniy/taskflow-backend
+  newTag: 9e52bdbd8f6cc750a881a59f8d4196c5f0a37288
+- name: ghcr.io/goncharevgeniy/taskflow-frontend
+  newTag: 9e52bdbd8f6cc750a881a59f8d4196c5f0a37288
 patches:
-  - target: { kind: Ingress, name: taskflow }
-    patch: |-
-      - { op: replace, path: /spec/rules/0/host, value: taskflow.example.com }
-      - op: add
-        path: /spec/tls
-        value: [{ hosts: [taskflow.example.com], secretName: taskflow-tls }]
+- patch: |-
+    - { op: replace, path: /spec/rules/0/host, value: taskflow.example.com }
+    - op: add
+      path: /spec/tls
+      value: [{ hosts: [taskflow.example.com], secretName: taskflow-tls }]
+  target:
+    kind: Ingress
+    name: taskflow
