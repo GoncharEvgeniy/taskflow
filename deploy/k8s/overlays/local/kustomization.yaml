@@ -7,6 +7,6 @@ replicas:
   name: backend
 images:
 - name: ghcr.io/goncharevgeniy/taskflow-backend
-  newTag: 9e52bdbd8f6cc750a881a59f8d4196c5f0a37288
+  newTag: 18f12041b2119d03155a153179aec6867ea480ad
 - name: ghcr.io/goncharevgeniy/taskflow-frontend
-  newTag: 9e52bdbd8f6cc750a881a59f8d4196c5f0a37288
+  newTag: 18f12041b2119d03155a153179aec6867ea480ad
