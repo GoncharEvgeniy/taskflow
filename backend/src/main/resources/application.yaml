@@ -8,3 +8,17 @@ spring:
     hibernate:
       # Flyway owns the schema.
       ddl-auto: validate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Replaces the default list, so health must stay in it for the Kubernetes probes.
+        include: health,prometheus
+  metrics:
+    distribution:
+      # Prometheus needs the buckets to work out percentiles across several backends.
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: taskflow-backend
