@@ -1,4 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: taskflow
-resources: [config.yaml, postgres.yaml, backend.yaml, frontend.yaml, ingress.yaml]
+resources: [config.yaml, postgres.yaml, backend.yaml, frontend.yaml, ingress.yaml, monitoring.yaml]
+configMapGenerator:
+  - name: taskflow-dashboards
+    files: [dashboards/jvm-micrometer.json, dashboards/taskflow-api.json]
+    options:
+      disableNameSuffixHash: true   # Grafana reloads a changed dashboard by itself
+      labels: { grafana_dashboard: "1" }

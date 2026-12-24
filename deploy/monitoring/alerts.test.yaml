@@ -1,0 +1,59 @@
+# Unit tests for the alert in deploy/k8s/base/monitoring.yaml. CI writes rules.yaml from the rendered manifests.
+rule_files: [rules.yaml]
+evaluation_interval: 30s
+
+tests:
+  - name: more than 5% server errors for 5 minutes fires, and clears once requests succeed again
+    interval: 15s
+    input_series:
+      # 90 good requests per interval throughout; 10 failures per interval for 20 minutes, then none.
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/api/v1/projects",status="200",pod="a"}'
+        values: 0+90x200
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="POST",uri="/api/v1/projects",status="500",pod="b"}'
+        values: 0+10x80 800x120
+    alert_rule_test:
+      - { eval_time: 4m, alertname: TaskflowHighErrorRate, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: TaskflowHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: More than 5% of API requests are failing }
+      - { eval_time: 30m, alertname: TaskflowHighErrorRate, exp_alerts: [] }
+
+  - name: 4% server errors and any number of rejected requests stay quiet
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/api/v1/projects",status="200"}'
+        values: 0+48x120
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="POST",uri="/api/v1/projects",status="409"}'
+        values: 0+48x120
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/api/v1/projects",status="500"}'
+        values: 0+4x120
+    alert_rule_test:
+      - { eval_time: 25m, alertname: TaskflowHighErrorRate, exp_alerts: [] }
+
+  - name: health checks and other applications do not count
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/api/v1/projects",status="200"}'
+        values: 0+10x120
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/actuator/health/{*path}",status="503"}'
+        values: 0+50x120
+      - series: 'http_server_requests_seconds_count{application="other",method="GET",uri="/api/v1/projects",status="500"}'
+        values: 0+50x120
+    alert_rule_test:
+      - { eval_time: 25m, alertname: TaskflowHighErrorRate, exp_alerts: [] }
+
+  - name: failures hidden among many health checks still fire
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/api/v1/projects",status="500"}'
+        values: 0+1x120
+      - series: 'http_server_requests_seconds_count{application="taskflow-backend",method="GET",uri="/actuator/health/{*path}",status="200"}'
+        values: 0+100x120
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: TaskflowHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: More than 5% of API requests are failing }

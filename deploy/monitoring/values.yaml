@@ -1,0 +1,21 @@
+# Settings for the kube-prometheus-stack chart. The README has the install command and the pinned version.
+grafana:
+  admin:
+    existingSecret: grafana-admin   # keys admin-user and admin-password; created by hand, so it stays out of Git
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts: [grafana.localhost]
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    # Also use ServiceMonitors and rules that this chart did not create, such as those in deploy/k8s.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+# minikube keeps these on the node's own loopback address, so Prometheus would always report them as down.
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeProxy: { enabled: false }

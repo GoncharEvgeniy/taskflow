@@ -127,3 +127,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Render both overlays
         run: for o in local prod; do kubectl kustomize "deploy/k8s/overlays/$o" > /dev/null; done
+      - name: Test the alert
+        run: |
+          kubectl kustomize deploy/k8s/overlays/local | yq 'select(.kind == "PrometheusRule") | .spec' > deploy/monitoring/rules.yaml
+          docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool quay.io/prometheus/prometheus:v3.17.0 test rules /m/alerts.test.yaml
