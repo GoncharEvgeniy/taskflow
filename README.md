@@ -102,3 +102,7 @@ You need Java 25, Node 26 and Docker running. The commands are for Git Bash on W
 After an API change, run `./mvnw.cmd verify` in backend/, then `npm run gen:api` in frontend/.
 
 For a full walkthrough of the app, see the [projects quickstart](specs/001-projects/quickstart.md).
+
+## Metrics
+
+The backend publishes request, JVM and project metrics for Prometheus at <http://localhost:8080/actuator/prometheus>. They are not available through the frontend's address. [Backend metrics](specs/003-observability/contracts/metrics.md) lists the names that dashboards and alerts can rely on.

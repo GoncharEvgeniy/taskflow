@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.taskflow.user.CurrentUser;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -46,12 +47,14 @@ class ProjectServiceTest {
     @Mock
     private CurrentUser currentUser;
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     private ProjectService service;
 
     @BeforeEach
     void setUp() {
         when(currentUser.id()).thenReturn(USER_ID);
-        service = new ProjectService(repository, currentUser);
+        service = new ProjectService(repository, currentUser, registry);
     }
 
     @Test
@@ -113,6 +116,32 @@ class ProjectServiceTest {
                 violationOf(null),
                 new DataIntegrityViolationException("No constraint details"),
                 new DataAccessResourceFailureException("Connection lost"));
+    }
+
+    @Test
+    @DisplayName("AC-003-06, AC-003-09: the number of projects created starts at 0 and counts a saved project")
+    void countsCreatedProject() {
+        when(repository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        assertThat(creations()).isZero();
+
+        service.create(new ProjectRequest("Website", null));
+
+        assertThat(creations()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("AC-003-07: a project that cannot be saved is not counted")
+    void doesNotCountFailedCreate() {
+        when(repository.saveAndFlush(any()))
+                .thenThrow(
+                        violationOf("project_owner_name_uq"), new DataAccessResourceFailureException("Connection lost"));
+
+        assertThatThrownBy(() -> service.create(new ProjectRequest("Website", null)))
+                .isInstanceOf(ProjectNameTakenException.class);
+        assertThatThrownBy(() -> service.create(new ProjectRequest("Website", null)))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+
+        assertThat(creations()).isZero();
     }
 
     @Test
@@ -241,6 +270,10 @@ class ProjectServiceTest {
     }
 
     /** A stored project that the repository finds only for the current user. */
+    private double creations() {
+        return registry.get("taskflow.project.creations").counter().count();
+    }
+
     private Project existingProject() {
         Project project = new Project(USER_ID, "Website", "New company site", CREATED_AT);
         when(repository.findByIdAndOwnerId(PROJECT_ID, USER_ID)).thenReturn(Optional.of(project));

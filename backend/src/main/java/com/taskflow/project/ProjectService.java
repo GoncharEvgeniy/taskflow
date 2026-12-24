@@ -1,6 +1,8 @@
 package com.taskflow.project;
 
 import com.taskflow.user.CurrentUser;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -17,10 +19,15 @@ public class ProjectService {
 
     private final ProjectRepository repository;
     private final CurrentUser currentUser;
+    private final Counter projectsCreated;
 
-    public ProjectService(ProjectRepository repository, CurrentUser currentUser) {
+    public ProjectService(ProjectRepository repository, CurrentUser currentUser, MeterRegistry registry) {
         this.repository = repository;
         this.currentUser = currentUser;
+        // Not "taskflow.projects.created": Prometheus reserves that ending, so it would be cut off.
+        this.projectsCreated = Counter.builder("taskflow.project.creations")
+                .description("Projects created since the backend started")
+                .register(registry);
     }
 
     public List<Project> list() {
@@ -30,7 +37,9 @@ public class ProjectService {
     public Project create(ProjectRequest request) {
         // PostgreSQL keeps microseconds, so a finer time would differ from the one read back later.
         Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        return save(new Project(currentUser.id(), request.name(), request.description(), createdAt));
+        Project project = save(new Project(currentUser.id(), request.name(), request.description(), createdAt));
+        projectsCreated.increment();
+        return project;
     }
 
     /** Transactional, so that the lock on the owner is kept until the new name is saved. */
