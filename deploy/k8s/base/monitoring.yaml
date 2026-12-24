@@ -1,0 +1,23 @@
+# These kinds exist only after kube-prometheus-stack is installed (see the README).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: { name: backend }
+spec:
+  selector: { matchLabels: { app: backend } }
+  endpoints: [{ port: http, path: /actuator/prometheus, interval: 15s }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: { name: taskflow-alerts }
+spec:
+  groups:
+    - name: taskflow
+      rules:
+        # Tested by deploy/monitoring/alerts.test.yaml. Health checks are left out: they would hide failures.
+        - alert: TaskflowHighErrorRate
+          expr: |
+            sum(rate(http_server_requests_seconds_count{application="taskflow-backend", uri!~"/actuator.*", status=~"5.."}[5m]))
+              / sum(rate(http_server_requests_seconds_count{application="taskflow-backend", uri!~"/actuator.*"}[5m])) > 0.05
+          for: 5m
+          labels: { severity: warning }
+          annotations: { summary: More than 5% of API requests are failing }

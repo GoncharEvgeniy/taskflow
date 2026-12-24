@@ -37,6 +37,8 @@ $dbPass = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::
 kubectl -n taskflow create secret generic backend-secrets --from-literal=DB_USERNAME=taskflow --from-literal=DB_PASSWORD=$dbPass
 ```
 
+Install the [monitoring stack](#monitoring) next. The app's manifests include a ServiceMonitor and an alert, which the cluster does not accept without it.
+
 Deploy by hand (skip this command if you use [Argo CD](#deploy-with-argo-cd)), then wait until every pod is `1/1 Running`:
 
 ```powershell
@@ -106,3 +108,59 @@ For a full walkthrough of the app, see the [projects quickstart](specs/001-proje
 ## Metrics
 
 The backend publishes request, JVM and project metrics for Prometheus at <http://localhost:8080/actuator/prometheus>. They are not available through the frontend's address. [Backend metrics](specs/003-observability/contracts/metrics.md) lists the names that dashboards and alerts can rely on.
+
+## Monitoring
+
+Prometheus collects the backend's metrics every 15 seconds and Grafana shows them. Both come from the kube-prometheus-stack chart, so you also need Helm. The ServiceMonitor, the alert and the dashboards are part of `deploy/k8s/base` and arrive with the app.
+
+The cluster needs the 4 CPUs and 10 GB from "Create the cluster". Raise the limits of a smaller one, without losing its data:
+
+```powershell
+docker update --cpus 4 --memory 10g --memory-swap 10g minikube
+```
+
+Create the namespace and the Grafana login once:
+
+```powershell
+kubectl create namespace monitoring
+$grafanaPass = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(12))
+kubectl -n monitoring create secret generic grafana-admin --from-literal=admin-user=admin --from-literal=admin-password=$grafanaPass
+```
+
+Install the stack. Run the same command again after changing `deploy/monitoring/values.yaml`:
+
+```powershell
+helm upgrade --install monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 96.9.5 -n monitoring -f deploy/monitoring/values.yaml --wait --timeout 10m
+```
+
+With `minikube tunnel` running, open <http://grafana.localhost> and sign in as `admin`. This prints the password:
+
+```powershell
+$b64 = kubectl -n monitoring get secret grafana-admin -o jsonpath="{.data.admin-password}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64))
+```
+
+- **TaskFlow API** shows requests, errors and response times for each operation, and the number of projects created.
+- **JVM (Micrometer)** shows memory, garbage collection and threads. It is dashboard [4701](https://grafana.com/grafana/dashboards/4701), revision 10, from grafana.com. Its Utilisation and JVM Process Memory panels stay empty, because the backend does not publish those metrics.
+
+Change a dashboard in `deploy/k8s/base/dashboards`; Grafana does not save edits to them.
+
+The alert `TaskflowHighErrorRate` fires when more than 5% of API requests have failed with a server error for 5 minutes. See it, and whether the backend is being read, in Prometheus at <http://localhost:9090> while this runs:
+
+```powershell
+kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090
+```
+
+Alerts are not sent anywhere yet.
+
+To uninstall the stack, delete Prometheus and Alertmanager first, while their operator still runs to clean up after them:
+
+```powershell
+kubectl -n monitoring delete prometheus,alertmanager --all
+```
+
+```powershell
+helm uninstall monitoring -n monitoring
+```
+
+The app, the login and the dashboards stay, but the collected metrics are lost. If you skipped the first command and Prometheus is missing after a new install, run the install command again.
