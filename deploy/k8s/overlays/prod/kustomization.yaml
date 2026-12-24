@@ -4,9 +4,9 @@ resources:
 - ../../base
 images:
 - name: ghcr.io/goncharevgeniy/taskflow-backend
-  newTag: 18f12041b2119d03155a153179aec6867ea480ad
+  newTag: 35e1060df58852dfea14bce783e758fbf298fb8e
 - name: ghcr.io/goncharevgeniy/taskflow-frontend
-  newTag: 18f12041b2119d03155a153179aec6867ea480ad
+  newTag: 35e1060df58852dfea14bce783e758fbf298fb8e
 patches:
 - patch: |-
     - { op: replace, path: /spec/rules/0/host, value: taskflow.example.com }
