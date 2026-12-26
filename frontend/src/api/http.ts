@@ -40,6 +40,13 @@ export function setLogin(next: Login | undefined) {
   login = next
 }
 
+/** Never gives a value, and fails when the signal does. */
+function failure(signal: AbortSignal) {
+  return new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
+  })
+}
+
 /** Sends a request and returns its JSON body, or undefined for an empty 204 response. */
 export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   let response: Response
@@ -47,7 +54,7 @@ export async function request<T>(method: string, url: string, body?: unknown): P
   try {
     // Starts before the token is there, because that can take a request too. Also limits reading the answer.
     const signal = AbortSignal.timeout(TIMEOUT_MS)
-    const token = await login?.accessToken()
+    const token = await Promise.race([login?.accessToken(), failure(signal)])
     response = await fetch(url, {
       method,
       signal,

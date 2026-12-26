@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { OidcClient } from 'oidc-client-ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AUTHORITY, fakeServers, LOGIN_KEY } from './test/servers'
+import { AUTHORITY, fakeServers, idToken, LOGIN_KEY } from './test/servers'
 
 let servers: ReturnType<typeof fakeServers>
 
@@ -31,11 +31,6 @@ async function startSignIn() {
   })
   const { url } = await client.createSigninRequest({ request_type: 'si:r' })
   return new URL(url).searchParams.get('state')!
-}
-
-function idToken(claims: object) {
-  const encode = (part: object) => btoa(JSON.stringify(part)).replace(/=+$/, '')
-  return `${encode({ alg: 'RS256' })}.${encode(claims)}.signature`
 }
 
 it('AC-004-02: a return from the login page completes the sign-in and shows the project list', async () => {

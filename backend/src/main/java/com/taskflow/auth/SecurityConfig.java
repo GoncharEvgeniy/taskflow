@@ -8,16 +8,23 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /** Every call needs a valid access token from the login server, except the few addresses listed here. */
@@ -46,16 +53,31 @@ public class SecurityConfig {
                 .build();
     }
 
+    /**
+     * Refuses a token that names no user, such as those of Keycloak's own client "admin-cli". Otherwise, everyone with
+     * such a token would count as the same user. Spring Boot adds this to its checks of issuer, audience and expiry.
+     */
+    @Bean
+    OAuth2TokenValidator<Jwt> tokenNamesUser() {
+        return new JwtClaimValidator<String>(JwtClaimNames.SUB, StringUtils::hasText);
+    }
+
     /** Lets ApiExceptionHandler write the body, so that these errors look like all others. */
     private static AuthenticationEntryPoint refuseWithProblem(HandlerExceptionResolver exceptionHandlers) {
-        BearerTokenAuthenticationEntryPoint challenge = new BearerTokenAuthenticationEntryPoint();
         return (request, response, ex) -> {
             // A token that could not be checked is a server error, so the caller is not asked for another one.
             if (!(ex instanceof AuthenticationServiceException)) {
-                challenge.commence(request, response, ex);
+                response.setHeader(HttpHeaders.WWW_AUTHENTICATE, challenge(ex));
             }
             exceptionHandlers.resolveException(request, response, null, ex);
         };
+    }
+
+    /** Written here, because Spring's own version adds the backend's internal address. */
+    private static String challenge(AuthenticationException ex) {
+        return ex instanceof OAuth2AuthenticationException invalidToken
+                ? "Bearer error=\"" + invalidToken.getError().getErrorCode() + "\""
+                : "Bearer";
     }
 
     /** By default, the filter throws the error for a token that could not be checked past ApiExceptionHandler. */

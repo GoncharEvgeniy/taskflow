@@ -3,13 +3,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuth, useAutoSignin } from 'react-oidc-context'
 import { setLogin } from '../api/http'
 
-const LOGIN_SERVER_TIMEOUT_MS = 5_000
+/** Only this answer ends a session. A failed connection or an error inside the login server says nothing about it. */
+function isRefusal(error: unknown) {
+  return error instanceof ErrorResponse && error.error === 'invalid_grant'
+}
 
-/** Only an answer from the login server ends a session. A failed connection says nothing about it. */
-function isRefusal(error: unknown): boolean {
-  if (error instanceof ErrorResponse) return true
-  // The React package wraps the errors of a renewal in the background.
-  return error instanceof Object && 'innerError' in error && isRefusal(error.innerError)
+/** The name of the key that the login server signed this token with. */
+function keyId(token: string) {
+  const header = token.split('.')[0].replaceAll('-', '+').replaceAll('_', '/')
+  return (JSON.parse(atob(header)) as { kid?: string }).kid
 }
 
 async function accessToken(userManager: UserManager) {
@@ -37,12 +39,12 @@ export function SignInFailed({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-/** Goes to the login page, once. */
-function SignIn() {
+/** Goes to the login page, once. A user who comes back from there without signing in can choose to go again. */
+function SignIn({ isRestored }: { isRestored: boolean }) {
   const auth = useAuth()
   const { error } = useAutoSignin()
 
-  if (error) return <SignInFailed onRetry={() => void auth.signinRedirect()} />
+  if (error || isRestored) return <SignInFailed onRetry={() => void auth.signinRedirect()} />
   return <p role="status">Signing you in…</p>
 }
 
@@ -53,6 +55,7 @@ function SessionEnded() {
   return (
     <section className="session-ended">
       <p role="alert">Your session has ended.</p>
+      {auth.error?.source === 'signinRedirect' && <p role="alert">You could not be signed in.</p>}
       <button type="button" onClick={() => void auth.signinRedirect()}>
         Sign in again
       </button>
@@ -68,19 +71,30 @@ interface RequireLoginProps {
 /** Shows the app to signed-in users only. Everyone else goes to the login page. */
 export function RequireLogin({ userManager, children }: RequireLoginProps) {
   const auth = useAuth()
-  const [isTokenRefused, setIsTokenRefused] = useState(false)
+  /** Set when the API or the login server refuses the login, until there is a new one. */
+  const [isRefused, setIsRefused] = useState(false)
   /** Set once the user of this page is gone. The page then stays closed, even if someone else signs in. */
-  const [closed, setClosed] = useState<'inAnotherTab' | 'signingOut' | 'signOutFailed'>()
+  const [closed, setClosed] = useState<'ended' | 'signingOut' | 'signOutFailed'>()
+  /** Set when the Back button has brought back a page that was on its way to the login page. */
+  const [isRestored, setIsRestored] = useState(false)
   /** Kept for another try, because signing out removes it from the browser first. */
   const idToken = useRef<string>(undefined)
   const userId = auth.user?.profile.sub
+  const shownToken = auth.user?.access_token
 
   useEffect(() => {
     setLogin({
       accessToken: () => accessToken(userManager),
-      onRefused: () => setIsTokenRefused(true),
+      onRefused: () => setIsRefused(true),
     })
-    return userManager.events.addUserLoaded(() => setIsTokenRefused(false))
+    const stopLoaded = userManager.events.addUserLoaded(() => setIsRefused(false))
+    const stopRenewError = userManager.events.addSilentRenewError((error) => {
+      if (isRefusal(error)) setIsRefused(true)
+    })
+    return () => {
+      stopLoaded()
+      stopRenewError()
+    }
   }, [userManager])
 
   useEffect(() => {
@@ -90,31 +104,59 @@ export function RequireLogin({ userManager, children }: RequireLoginProps) {
       const stored = await userManager.getUser()
       if (stored && stored.profile.sub === userId) {
         // Goes on with the token that the other tab has renewed. An expired one would count as signed out.
-        if (!stored.expired) await userManager.getUser(true)
+        if (!stored.expired && stored.access_token !== shownToken) await userManager.getUser(true)
       } else {
-        setClosed((current) => current ?? 'inAnotherTab')
+        setClosed((current) => current ?? 'ended')
         userManager.stopSilentRenew()
       }
     }
 
     // The browser sends this event only to the tabs that did not make the change.
-    const listener = () => void followOtherTabs()
-    window.addEventListener('storage', listener)
-    return () => window.removeEventListener('storage', listener)
-  }, [userManager, userId])
+    const onStorage = () => void followOtherTabs()
+    // A page that the Back button brings back has missed those events.
+    const onPageShow = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) void followOtherTabs()
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('pageshow', onPageShow)
+    }
+  }, [userManager, userId, shownToken])
+
+  useEffect(() => {
+    if (userId) return
+
+    // The Back button can also bring back a page that was leaving for the login server. It would wait for ever.
+    const onPageShow = ({ persisted }: PageTransitionEvent) => {
+      if (!persisted) return
+      if (closed === 'signingOut') setClosed('ended')
+      if (closed) return
+      setIsRestored(true)
+      // Opens the app if the user has signed in since then.
+      void userManager.getUser(true)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [userManager, userId, closed])
 
   async function signOut() {
     idToken.current ??= auth.user?.id_token
     setClosed('signingOut')
     await userManager.removeUser()
     try {
-      // Otherwise the browser could leave the app for an address that does not answer.
-      const response = await fetch(userManager.settings.metadataUrl, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(LOGIN_SERVER_TIMEOUT_MS),
-      })
-      if (!response.ok) throw new Error(`Unexpected ${response.status} response from the login server`)
-      await userManager.signoutRedirect({ id_token_hint: idToken.current })
+      // Asks the login server first. Otherwise the browser could leave the app for an address that does not answer.
+      const keys = await userManager.metadataService.getSigningKeys()
+      const token = idToken.current
+      const isKeyKnown = token && keys?.some(({ kid }) => kid === keyId(token))
+      await userManager.signoutRedirect(
+        isKeyKnown
+          ? { id_token_hint: token }
+          : // A login server that was set up again answers the old ID token with an error page. Without the token, it
+            // leads back to the app, or asks first if there is a session after all.
+            { extraQueryParams: { client_id: userManager.settings.client_id } },
+      )
     } catch (cause) {
       console.error(cause)
       setClosed('signOutFailed')
@@ -134,14 +176,14 @@ export function RequireLogin({ userManager, children }: RequireLoginProps) {
       </main>
     )
   }
-  if (closed === 'inAnotherTab') {
+  if (closed === 'ended') {
     return (
       <main>
         <SessionEnded />
       </main>
     )
   }
-  if (!auth.isAuthenticated) return <SignIn />
+  if (!auth.isAuthenticated) return <SignIn isRestored={isRestored} />
   return (
     <>
       <header>
@@ -150,7 +192,7 @@ export function RequireLogin({ userManager, children }: RequireLoginProps) {
           Sign out
         </button>
       </header>
-      {(isTokenRefused || isRefusal(auth.error)) && <SessionEnded />}
+      {isRefused && <SessionEnded />}
       {children}
     </>
   )

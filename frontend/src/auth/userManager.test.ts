@@ -1,6 +1,6 @@
 import { User } from 'oidc-client-ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fakeServers, LOGIN_KEY } from '../test/servers'
+import { AUTHORITY, fakeServers, LOGIN_KEY, storeLogin } from '../test/servers'
 import { createUserManager } from './userManager'
 
 let servers: ReturnType<typeof fakeServers>
@@ -49,5 +49,49 @@ describe('createUserManager', () => {
     )
 
     expect(localStorage.getItem(LOGIN_KEY)).toContain('"access_token":"token"')
+  })
+
+  it.each([
+    ['AC-004-14: a renewal does not undo a sign-out', () => localStorage.removeItem(LOGIN_KEY)],
+    ['AC-004-15: a renewal does not replace the login of the next user', () => storeLogin('bob')],
+    ['AC-004-18: a renewal does not replace a newer login of the same user', () => storeLogin('alice', { session: 'second' })],
+  ])('%s that happened while it was on its way', async (_case, change) => {
+    storeLogin('alice')
+    const userManager = await createUserManager()
+    const answer = servers.token
+    let sendAnswer = () => {}
+    servers.token = () =>
+      new Promise((resolve) => {
+        sendAnswer = () => resolve(answer())
+      })
+    const onUserLoaded = vi.fn()
+    userManager.events.addUserLoaded(onUserLoaded)
+
+    const renewal = userManager.signinSilent()
+    renewal.catch(() => {})
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(`${AUTHORITY}/token`, expect.anything()))
+    change()
+    const after = localStorage.getItem(LOGIN_KEY)
+    sendAnswer()
+
+    await expect(renewal).rejects.toThrow('no longer signed in')
+    expect(localStorage.getItem(LOGIN_KEY)).toBe(after)
+    expect(onUserLoaded).not.toHaveBeenCalled()
+  })
+
+  it('AC-004-19: waits at most 10 seconds for every answer that it needs', async () => {
+    storeLogin('alice')
+    const userManager = await createUserManager()
+    await userManager.signinSilent()
+
+    const requests = vi.mocked(fetch).mock.calls
+    expect(requests.map(([url]) => url)).toEqual([
+      '/config.json',
+      `${AUTHORITY}/.well-known/openid-configuration`,
+      `${AUTHORITY}/token`,
+    ])
+    for (const [url, init] of requests) expect(init?.signal, url as string).toBeInstanceOf(AbortSignal)
+    expect(userManager.settings.requestTimeoutInSeconds).toBe(10)
+    expect(userManager.settings.silentRequestTimeoutInSeconds).toBe(10)
   })
 })

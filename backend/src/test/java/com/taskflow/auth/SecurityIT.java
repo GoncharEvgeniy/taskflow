@@ -142,6 +142,27 @@ class SecurityIT {
         assertUnauthorized(call(operation, token(UNKNOWN_KEY, ISSUER, later)));
     }
 
+    @ParameterizedTest
+    @EnumSource
+    @DisplayName("AC-004-07: a call with a token that names no user gives 401 in the problem format "
+            + "and changes nothing")
+    void refusesTokenWithoutUser(Operation operation) throws Exception {
+        JWTClaimsSet.Builder claims = claims(ISSUER, Instant.now().plusSeconds(300));
+
+        assertUnauthorized(call(operation, sign(KEY, claims.subject(null))));
+        assertUnauthorized(call(operation, sign(KEY, claims.subject(" "))));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    @DisplayName("AC-004-11: a call with a token for another app gives 401 in the problem format and changes nothing")
+    void refusesTokenForAnotherApp(Operation operation) throws Exception {
+        JWTClaimsSet.Builder claims = claims(ISSUER, Instant.now().plusSeconds(300));
+
+        assertUnauthorized(call(operation, sign(KEY, claims.audience("another-app"))));
+        assertUnauthorized(call(operation, sign(KEY, claims.audience((String) null))));
+    }
+
     @Test
     @DisplayName("AC-004-11: a call with a valid token is accepted")
     void acceptsValidToken() throws Exception {
@@ -189,7 +210,8 @@ class SecurityIT {
     private void assertUnauthorized(HttpResponse<String> response) {
         assertProblem(response, 401, "Please sign in again.");
         assertThat(response.headers().firstValue("WWW-Authenticate"))
-                .hasValueSatisfying(value -> assertThat(value).startsWith("Bearer"));
+                // The backend's own address means nothing to a caller.
+                .hasValueSatisfying(value -> assertThat(value).startsWith("Bearer").doesNotContain("http"));
         assertThat(jdbc.queryForList("select id, name from project"))
                 .isEqualTo(List.of(Map.of("id", PROJECT_ID, "name", "Website")));
     }
@@ -233,15 +255,22 @@ class SecurityIT {
     }
 
     private static String token(RSAKey key, String issuer, Instant expiry) throws JOSEException {
+        return sign(key, claims(issuer, expiry));
+    }
+
+    private static String sign(RSAKey key, JWTClaimsSet.Builder claims) throws JOSEException {
         SignedJWT jwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
-                claims(issuer, expiry).build());
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims.build());
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();
     }
 
     private static JWTClaimsSet.Builder claims(String issuer, Instant expiry) {
-        return new JWTClaimsSet.Builder().subject("someone").issuer(issuer).expirationTime(Date.from(expiry));
+        return new JWTClaimsSet.Builder()
+                .subject("someone")
+                .issuer(issuer)
+                .audience("taskflow-api")
+                .expirationTime(Date.from(expiry));
     }
 
     private static RSAKey newKey(String id) {

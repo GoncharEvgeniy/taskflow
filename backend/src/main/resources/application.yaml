@@ -16,6 +16,8 @@ spring:
           issuer-uri: ${OIDC_ISSUER}
           # Where the backend itself can fetch the keys, for example inside the Docker network.
           jwk-set-uri: ${OIDC_JWKS}
+          # Keycloak puts this into the tokens for our frontend only, so tokens for other apps are refused.
+          audiences: taskflow-api
 
 management:
   endpoints:

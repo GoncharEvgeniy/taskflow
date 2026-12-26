@@ -5,7 +5,7 @@ import { AuthProvider } from 'react-oidc-context'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLogin } from '../api/http'
 import App from '../App'
-import { fakeServers, LOGIN_KEY, problem, storeLogin } from '../test/servers'
+import { fakeServers, idToken, LOGIN_KEY, problem, storeLogin } from '../test/servers'
 import { RequireLogin } from './RequireLogin'
 import { createUserManager } from './userManager'
 
@@ -45,6 +45,13 @@ async function openApp() {
 
 /** Gives the page time to do something that it should not do. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+
+/** What the browser does when the Back button brings this page back as the user left it. */
+function comeBack() {
+  act(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+}
 
 async function typeNewProject() {
   await userEvent.click(await screen.findByRole('button', { name: 'New project' }))
@@ -154,6 +161,31 @@ describe('signing in', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(signIn).toHaveBeenCalledOnce())
   })
+
+  it('AC-004-20: a user who comes back from the login page with the Back button can try again', async () => {
+    const { signIn } = await openApp()
+    await waitFor(() => expect(signIn).toHaveBeenCalledOnce())
+
+    comeBack()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('You could not be signed in.')
+    await settle()
+    expect(signIn).toHaveBeenCalledOnce()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(2))
+  })
+
+  it('AC-004-05: a page from before the sign-in shows the projects if the user comes back to it', async () => {
+    const { signIn } = await openApp()
+    await waitFor(() => expect(signIn).toHaveBeenCalledOnce())
+    storeLogin('alice')
+
+    comeBack()
+
+    expect(await screen.findByText('Secret plan')).toBeVisible()
+    expect(screen.getByText('alice')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
 
 const ENDED = 'Your session has ended.'
@@ -248,6 +280,34 @@ describe('when the session ends', () => {
     expect(screen.getByText('Secret plan')).toBeVisible()
   })
 
+  it('AC-004-22: an error inside the login server does not mean that the session has ended', async () => {
+    servers.token = () => Response.json({ error: 'unknown_error' }, { status: 500 })
+    storeLogin('alice', { seconds: 30 })
+    await openApp()
+    await screen.findByText('Secret plan')
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1500)))
+
+    expect(screen.queryByText(ENDED)).toBeNull()
+    expect(screen.getByText('Secret plan')).toBeVisible()
+  })
+
+  it('AC-004-16, AC-004-19: the message stays if the login server cannot be reached for signing in again', async () => {
+    servers.token = refuseRenewal
+    storeLogin('alice', { seconds: 30 })
+    const { signIn } = await openApp()
+    await screen.findByText(ENDED, undefined, { timeout: 4000 })
+    servers.isLoginServerUp = false
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
+
+    expect(await screen.findByText('You could not be signed in.')).toHaveRole('alert')
+    expect(screen.getByText(ENDED)).toBeVisible()
+    servers.isLoginServerUp = true
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
+    expect(signIn).toHaveBeenCalledTimes(2)
+  })
+
   it('AC-004-22: a 500 from the API does not mean that the session has ended', async () => {
     servers.api = () => problem(500, 'Internal Server Error', 'Something went wrong. Please try again.')
     storeLogin('alice')
@@ -317,6 +377,63 @@ describe('signing out', () => {
     expect(signIn).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['AC-004-29: after signing out', () => localStorage.removeItem(LOGIN_KEY)],
+    ['AC-004-15: after another user has signed in', () => storeLogin('bob')],
+  ])('%s elsewhere, a page that comes back with the Back button hides everything', async (_case, change) => {
+    storeLogin('alice')
+    await openApp()
+    await typeNewProject()
+    // A page that the user has left gets no event for this.
+    change()
+
+    comeBack()
+
+    expect(await screen.findByText(ENDED)).toHaveRole('alert')
+    expectNothingOfTheUser()
+    expect(screen.queryByText('bob')).toBeNull()
+  })
+
+  it('AC-004-17: a page that comes back while the user is still signed in keeps the entered text', async () => {
+    storeLogin('alice')
+    await openApp()
+    await typeNewProject()
+
+    comeBack()
+    await settle()
+
+    expect(screen.getByLabelText('Name')).toHaveValue('Draft')
+    expect(screen.queryByText(ENDED)).toBeNull()
+  })
+
+  it('AC-004-13: a page that comes back after signing out offers to sign in again', async () => {
+    storeLogin('alice')
+    const { signIn, signOut } = await openApp()
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(signOut).toHaveBeenCalledOnce())
+
+    comeBack()
+
+    expect(await screen.findByText(ENDED)).toHaveRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
+    expect(signIn).toHaveBeenCalledOnce()
+  })
+
+  it('AC-004-13, AC-004-24: signs out without the ID token if the login server was set up again', async () => {
+    // It would answer with an error page, because the token was signed with a key that it no longer has.
+    servers.keys = () => Response.json({ keys: [{ kid: 'new-key' }] })
+    storeLogin('alice')
+    const { signOut } = await openApp()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() =>
+      expect(signOut).toHaveBeenCalledExactlyOnceWith({
+        extraQueryParams: { client_id: 'taskflow-frontend' },
+      }),
+    )
+  })
+
   it('AC-004-13: hides everything and tells the login server whose session to end', async () => {
     storeLogin('alice')
     const { signOut } = await openApp()
@@ -326,7 +443,7 @@ describe('signing out', () => {
 
     // Without the ID token, the login server would ask for a confirmation.
     await waitFor(() =>
-      expect(signOut).toHaveBeenCalledExactlyOnceWith({ id_token_hint: 'id-token-of-alice' }),
+      expect(signOut).toHaveBeenCalledExactlyOnceWith({ id_token_hint: idToken({ sub: 'id-of-alice' }) }),
     )
     expectNothingOfTheUser()
     expect(localStorage.getItem(LOGIN_KEY)).toBeNull()
@@ -356,7 +473,7 @@ describe('signing out', () => {
     servers.metadata = metadata
     await pressByKeyboard('Try signing out again')
     await waitFor(() =>
-      expect(signOut).toHaveBeenCalledExactlyOnceWith({ id_token_hint: 'id-token-of-alice' }),
+      expect(signOut).toHaveBeenCalledExactlyOnceWith({ id_token_hint: idToken({ sub: 'id-of-alice' }) }),
     )
     expect(signIn).not.toHaveBeenCalled()
   })

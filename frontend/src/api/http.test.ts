@@ -175,6 +175,19 @@ describe('request', () => {
     expect(timeout).toHaveBeenCalledBefore(accessToken)
   })
 
+  it('AC-001-24: a token that never comes does not keep the request waiting for more than 10 seconds', async () => {
+    const controller = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const fetchMock = stubFetch(Response.json([]))
+    setLogin({ accessToken: () => new Promise(() => {}), onRefused: () => {} })
+
+    const result = requestError()
+    controller.abort()
+
+    expect((await result).message).toBe(GENERAL_MESSAGE)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['an HTML error page', 502, 'text/html', '<h1>Bad Gateway</h1>'],
     ['a 404 page from a proxy', 404, 'text/html', '<h1>Not Found</h1>'],

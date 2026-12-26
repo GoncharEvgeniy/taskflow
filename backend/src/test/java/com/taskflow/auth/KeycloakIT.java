@@ -130,6 +130,49 @@ class KeycloakIT {
     }
 
     @Test
+    @DisplayName("AC-004-07, AC-004-11: a token that alice gets for one of Keycloak's own clients is refused")
+    void refusesTokenOfAnotherClient() throws Exception {
+        HttpResponse<String> answer;
+        // Not with the browser below, because this client allows no web page to ask for tokens.
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            answer = http.send(
+                    HttpRequest.newBuilder(URI.create(issuer() + "/protocol/openid-connect/token"))
+                            .header("Content-Type", "application/x-www-form-urlencoded")
+                            .POST(BodyPublishers.ofString(Browser.form(Map.of(
+                                    "grant_type", "password",
+                                    "client_id", "admin-cli",
+                                    "username", "alice",
+                                    "password", PASSWORD))))
+                            .build(),
+                    BodyHandlers.ofString());
+        }
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+
+        HttpResponse<String> projects = listProjects(JsonPath.read(answer.body(), "$.access_token"));
+
+        assertThat(projects.statusCode()).as(projects.body()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("AC-004-06: a renewed login belongs to the same user and session, which the frontend checks")
+    void renewsLogin() throws Exception {
+        Browser browser = new Browser();
+        Tokens tokens = browser.signIn("alice");
+
+        HttpResponse<String> renewed = browser.token(Map.of(
+                "grant_type", "refresh_token",
+                "client_id", "taskflow-frontend",
+                "refresh_token", tokens.refresh()));
+
+        assertThat(renewed.statusCode()).as(renewed.body()).isEqualTo(200);
+        assertThat(claims(tokens.id())).containsKeys("sub", "sid");
+        assertThat(claims(JsonPath.read(renewed.body(), "$.id_token")))
+                .containsEntry("sub", claims(tokens.id()).get("sub"))
+                .containsEntry("sid", claims(tokens.id()).get("sid"));
+        assertThat(listProjects(JsonPath.read(renewed.body(), "$.access_token")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("AC-004-13, AC-004-14: signing out leads back to the app, ends the session, "
             + "and the next sign-in asks for username and password")
     void signsOut() throws Exception {
@@ -153,6 +196,17 @@ class KeycloakIT {
         HttpResponse<String> loginPage = browser.openLoginPage("unused");
         assertThat(loginPage.statusCode()).isEqualTo(200);
         assertThat(loginPage.body()).contains("name=\"username\"", "name=\"password\"");
+    }
+
+    @Test
+    @DisplayName("AC-004-13: signing out without an ID token leads back to the app if the session is already gone")
+    void signsOutWithoutSession() throws Exception {
+        HttpResponse<String> signedOut = new Browser().get("/protocol/openid-connect/logout?" + Browser.form(Map.of(
+                "client_id", "taskflow-frontend",
+                "post_logout_redirect_uri", APP + "/")));
+
+        assertThat(signedOut.statusCode()).as(signedOut.body()).isEqualTo(302);
+        assertThat(signedOut.headers().firstValue("Location")).hasValue(APP + "/");
     }
 
     private HttpResponse<String> listProjects(String accessToken) throws Exception {

@@ -25,7 +25,7 @@ A backend started outside Docker uses `localhost:8180` in both of its settings.
 | Password of the Keycloak user `admin` | `KEYCLOAK_ADMIN_PASSWORD` | `KC_BOOTSTRAP_ADMIN_PASSWORD` |
 | Password of alice and bob | `TEST_USER_PASSWORD` | `TEST_USER_PASSWORD` |
 
-Neither is in the repository. Keycloak does not start without both.
+Neither is in the repository. Keycloak does not start without both. `TEST_USER_PASSWORD` must not contain `"` or `\`, because Keycloak copies it into the realm file as it is.
 
 ## Client on the login server
 
@@ -35,6 +35,7 @@ Neither is in the repository. Keycloak does not start without both.
 | Client | `taskflow-frontend`, public, authorization code flow with PKCE (S256) |
 | Addresses to return to, after signing in and out | `http://localhost:5173/`, `http://localhost:3000/`, `http://taskflow.localhost/` |
 | Web origins, from which a page may ask for tokens | The same three, without the final `/` |
+| Audience of its access tokens | `taskflow-api` |
 
 The ID token carries the username in `preferred_username`. The page shows it.
 
@@ -65,6 +66,7 @@ Every request to `/api/v1` carries `Authorization: Bearer <access token>`.
 |-------|--------|
 | Valid | As described in the API contract |
 | Missing, expired, altered, or from another login server | 401 |
+| For another app, or without a user | 401 |
 | Cannot be checked, because the keys cannot be fetched | 500 |
 
 Both errors use `application/problem+json`:
@@ -73,7 +75,9 @@ Both errors use `application/problem+json`:
 { "title": "Unauthorized", "status": 401, "detail": "Please sign in again." }
 ```
 
-The backend uses three claims: `iss` must equal `OIDC_ISSUER`, `exp` must be in the future, and `sub` identifies the user.
+A 401 also has the header `WWW-Authenticate: Bearer`, with `error="invalid_token"` if there was a token.
+
+The backend uses four claims: `iss` must equal `OIDC_ISSUER`, `aud` must contain `taskflow-api`, `exp` must be in the future, and `sub` identifies the user and must not be empty.
 
 ## Open without a token
 
