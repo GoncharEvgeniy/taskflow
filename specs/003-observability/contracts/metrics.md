@@ -26,7 +26,7 @@ Every metric has the label `application="taskflow-backend"`.
 | Label | Example | Rule |
 |-------|---------|------|
 | `method` | `PUT` | |
-| `uri` | `/api/v1/projects/{id}` | The path pattern, never a real id |
+| `uri` | `/api/v1/projects/{id}` | The path pattern, never a real id. `UNKNOWN` for a request that ended before it reached an operation, such as one without a valid login |
 | `status` | `200` | The response status; server errors start with 5 |
 
 Health checks and reads of the metrics are counted too, under paths that start with `/actuator`. Leave them out of API numbers with `uri!~"/actuator.*"`.

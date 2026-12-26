@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, request } from './http'
+import { ApiError, request, setLogin } from './http'
 
 const GENERAL_MESSAGE = 'Something went wrong. Please try again.'
 
@@ -25,6 +25,7 @@ async function requestError() {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  setLogin(undefined)
 })
 
 describe('request', () => {
@@ -107,9 +108,71 @@ describe('request', () => {
 
     const result = requestError()
     expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     controller.abort()
 
     expect((await result).message).toBe(GENERAL_MESSAGE)
+  })
+
+  it('AC-004-06: every request carries the token that is current at that moment', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }))
+    let token = 'first'
+    setLogin({ accessToken: () => Promise.resolve(token), onRefused: () => {} })
+
+    await request('GET', '/api/v1/projects')
+    token = 'renewed'
+    await request('PUT', '/api/v1/projects/1', { name: 'Website' })
+
+    expect(fetchMock.mock.calls.map(([, init]) => init?.headers)).toEqual([
+      { Authorization: 'Bearer first' },
+      { Authorization: 'Bearer renewed', 'Content-Type': 'application/json' },
+    ])
+  })
+
+  it('AC-004-10: a request without a login carries no token', async () => {
+    const fetchMock = stubFetch(Response.json([]))
+    setLogin({ accessToken: () => Promise.resolve(undefined), onRefused: () => {} })
+
+    await request('GET', '/api/v1/projects')
+
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
+  })
+
+  it('AC-004-22: a token that cannot be renewed gives the general message, and nothing is sent', async () => {
+    const fetchMock = stubFetch(Response.json([]))
+    setLogin({ accessToken: () => Promise.reject(new TypeError('Failed to fetch')), onRefused: () => {} })
+
+    const error = await requestError()
+
+    expect(error.message).toBe(GENERAL_MESSAGE)
+    expect(error.status).toBeUndefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['AC-004-16: a 401 is reported to the login code', 401, 1],
+    ['AC-004-22: a 500 is not reported to the login code', 500, 0],
+  ])('%s, and still becomes an ApiError', async (_name, status, times) => {
+    stubFetch(problemResponse(status, { title: '', status, detail: 'The detail.' }))
+    const onRefused = vi.fn()
+    setLogin({ accessToken: () => Promise.resolve('token'), onRefused })
+
+    const error = await requestError()
+
+    expect(onRefused).toHaveBeenCalledTimes(times)
+    expect(error.status).toBe(status)
+    expect(error.message).toBe('The detail.')
+  })
+
+  it('AC-001-24: the 10 seconds include the time to get the token', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    stubFetch(Response.json([]))
+    const accessToken = vi.fn(() => Promise.resolve('token'))
+    setLogin({ accessToken, onRefused: () => {} })
+
+    await request('GET', '/api/v1/projects')
+
+    expect(timeout).toHaveBeenCalledBefore(accessToken)
   })
 
   it.each([

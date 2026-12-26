@@ -20,6 +20,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -103,6 +105,30 @@ class ApiExceptionHandlerTest {
         assertThat(output).contains("ERROR", "MissingPathVariableException");
     }
 
+    @Test
+    @DisplayName("AC-004-10: an authentication error gives 401, asks to sign in again and hides the reason")
+    void reportsAuthenticationError() throws Exception {
+        mockMvc.perform(get("/test/signed-out"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("Please sign in again."))
+                .andExpect(content().string(not(containsString(INTERNAL_DETAIL))));
+    }
+
+    @Test
+    @DisplayName("AC-004-22: an authentication that could not be checked is a server error, hidden and logged")
+    void reportsUncheckableAuthentication(CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/test/login-server-down"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.detail").value("Something went wrong. Please try again."));
+
+        assertThat(output).contains("ERROR", "AuthenticationServiceException", INTERNAL_DETAIL);
+    }
+
     record TestRequest(
             @NotBlank(message = "Name is required") String name,
             @Max(value = 10, message = "Size must be at most 10") int size) {}
@@ -121,5 +147,15 @@ class ApiExceptionHandlerTest {
         /** The path has no such variable, so Spring raises a 500 before calling this. */
         @GetMapping("/test/misconfigured")
         void misconfigured(@PathVariable("missingVariable") String value) {}
+
+        @GetMapping("/test/signed-out")
+        void signedOut() {
+            throw new BadCredentialsException(INTERNAL_DETAIL);
+        }
+
+        @GetMapping("/test/login-server-down")
+        void loginServerDown() {
+            throw new AuthenticationServiceException(INTERNAL_DETAIL);
+        }
     }
 }

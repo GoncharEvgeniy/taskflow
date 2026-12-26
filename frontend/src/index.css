@@ -15,6 +15,27 @@ main {
   padding: 1rem;
 }
 
+header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.session-ended {
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+/* Beside the page, it needs the same space at the sides as the page. */
+header + .session-ended {
+  padding: 0 1rem;
+}
+
 button,
 input,
 textarea {

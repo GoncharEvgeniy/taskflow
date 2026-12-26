@@ -12,7 +12,7 @@ spec:
           image: ghcr.io/goncharevgeniy/taskflow-backend:latest
           ports: [{ containerPort: 8080 }]
           envFrom:
-            - configMapRef: { name: backend-config }   # DB_URL
+            - configMapRef: { name: backend-config }   # DB_URL, OIDC_ISSUER, OIDC_JWKS
             - secretRef: { name: backend-secrets }     # DB_USERNAME, DB_PASSWORD
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: 8080 }

@@ -26,7 +26,7 @@ public class TaskFlowApplication {
     }
 
     private static void requireSettings(Environment environment) {
-        List<String> missing = Stream.of("DB_URL", "DB_USERNAME", "DB_PASSWORD")
+        List<String> missing = Stream.of("DB_URL", "DB_USERNAME", "DB_PASSWORD", "OIDC_ISSUER", "OIDC_JWKS")
                 .filter(setting -> !StringUtils.hasText(environment.getProperty(setting)))
                 .toList();
         if (!missing.isEmpty()) {

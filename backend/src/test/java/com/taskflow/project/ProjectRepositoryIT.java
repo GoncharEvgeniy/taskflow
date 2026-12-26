@@ -35,7 +35,7 @@ class ProjectRepositoryIT {
     @Test
     @DisplayName("AC-001-02: only the owner's projects are listed, newest first, with ties ordered by id")
     void listsOwnersProjectsNewestFirst() {
-        jdbc.update("insert into app_user (id) values (?)", OTHER_OWNER_ID);
+        jdbc.update("insert into app_user (id, subject) values (?, 'someone-else')", OTHER_OWNER_ID);
         // The newest is saved first, so ordering by id alone would give a different result.
         save(OWNER_ID, "Newest", LATER);
         save(OWNER_ID, "Tie, lower id", EARLIER);

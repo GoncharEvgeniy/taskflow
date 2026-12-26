@@ -38,7 +38,7 @@ docker compose -f deploy/docker/docker-compose.yml up --build
 
 ## 3. Walk through in a browser
 
-Start with an empty database.
+Start with an empty database and sign in as alice (see the [quickstart of feature 004](../004-auth/quickstart.md)).
 
 | Step | Expected | Criteria |
 |------|----------|----------|

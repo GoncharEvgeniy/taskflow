@@ -23,10 +23,10 @@ An operator wants to know how busy the API is, how fast it answers and how often
 **Acceptance Scenarios**:
 
 - **AC-003-01**: **Given** the backend is running, **When** the monitoring system reads the metrics without logging in, **Then** it gets them in the format Prometheus reads.
-- **AC-003-02**: **Given** an API operation has been called, **When** the metrics are read, **Then** the number of requests for that operation has gone up by the number of calls, counted separately for each method, path and response status.
+- **AC-003-02**: **Given** an API operation has been called, **When** the metrics are read, **Then** the number of requests for that operation has gone up by the number of calls, counted separately for each method, path and response status. Calls without a valid login end before they reach an operation, so they are counted by method and status only.
 - **AC-003-03**: **Given** an API operation has been called, **When** the metrics are read, **Then** they show how many of its requests finished within each of a series of time limits, so that a percentile such as p95 can be worked out.
 - **AC-003-04**: **Given** the same operation was called for two different projects, **When** the metrics are read, **Then** both calls are counted under one path that contains neither project's id.
-- **AC-003-05**: **Given** a request fails because of an unexpected error on the server, **When** the metrics are read, **Then** the request is counted under its operation with a server error status.
+- **AC-003-05**: **Given** a request fails because of an unexpected error on the server, **When** the metrics are read, **Then** the request is counted with a server error status, under its operation if it reached one.
 
 ---
 
@@ -72,7 +72,7 @@ An operator wants to see the backend's memory, garbage collection, threads and u
 ### Functional Requirements
 
 - **FR-001**: The backend MUST publish its metrics at `/actuator/prometheus`, in the format Prometheus reads, without a login. (AC-003-01)
-- **FR-002**: The backend MUST count every API request by method, path and response status, including requests that are rejected or fail. (AC-003-02, AC-003-05)
+- **FR-002**: The backend MUST count every API request by method, path and response status, including requests that are rejected or fail. Requests that end before they reach an operation, such as those without a valid login, MUST be counted by method and status only. (AC-003-02, AC-003-05)
 - **FR-003**: The backend MUST publish the spread of response times for each API operation, in enough detail to work out percentiles. (AC-003-03)
 - **FR-004**: Metrics MUST NOT contain project ids, names or descriptions. This keeps users' content out of the monitoring system, and keeps the amount of metrics the same however many projects exist. (AC-003-04, AC-003-12)
 - **FR-005**: The backend MUST publish the number of projects created since it started, counting only those that were saved. (AC-003-06, AC-003-07, AC-003-08, AC-003-09)

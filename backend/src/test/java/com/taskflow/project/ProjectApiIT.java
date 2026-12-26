@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.taskflow.PostgresTestConfiguration;
+import com.taskflow.SignedInAsAlice;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -40,7 +42,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -48,12 +52,13 @@ import tools.jackson.databind.json.JsonMapper;
 /** Not transactional, so that every request commits as it does in production. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, SignedInAsAlice.class})
 class ProjectApiIT {
 
     private static final String PROJECTS = "/api/v1/projects";
     private static final String EMOJI = "😀";
     private static final long OTHER_OWNER_ID = 1000;
+    private static final RequestPostProcessor BOB = jwt().jwt(token -> token.subject("bob"));
 
     @Autowired
     private MockMvc mockMvc;
@@ -71,7 +76,7 @@ class ProjectApiIT {
     @AfterEach
     void deleteProjects() {
         jdbc.update("delete from project");
-        jdbc.update("delete from app_user where id = ?", OTHER_OWNER_ID);
+        jdbc.update("delete from app_user where id <> 1");
     }
 
     @Test
@@ -285,7 +290,7 @@ class ProjectApiIT {
     @Test
     @DisplayName("AC-001-21: updating another owner's project gives 404 and changes nothing")
     void hidesOtherOwnersProjectOnUpdate() throws Exception {
-        jdbc.update("insert into app_user (id) values (?)", OTHER_OWNER_ID);
+        jdbc.update("insert into app_user (id, subject) values (?, 'someone-else')", OTHER_OWNER_ID);
         Long id = jdbc.queryForObject(
                 "insert into project (owner_id, name, created_at) values (?, 'Website', now()) returning id",
                 Long.class, OTHER_OWNER_ID);
@@ -380,7 +385,7 @@ class ProjectApiIT {
     @Test
     @DisplayName("AC-001-21: deleting another owner's project gives 404 and keeps it")
     void hidesOtherOwnersProjectOnDelete() throws Exception {
-        jdbc.update("insert into app_user (id) values (?)", OTHER_OWNER_ID);
+        jdbc.update("insert into app_user (id, subject) values (?, 'someone-else')", OTHER_OWNER_ID);
         Long id = jdbc.queryForObject(
                 "insert into project (owner_id, name, created_at) values (?, 'Website', now()) returning id",
                 Long.class, OTHER_OWNER_ID);
@@ -388,6 +393,60 @@ class ProjectApiIT {
         expectNotFound(delete(id));
 
         assertThat(jdbc.queryForObject("select count(*) from project where id = ?", Integer.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("AC-004-07: alice and bob each see all of their own projects and none of the other's")
+    void listsOnlyOwnProjects() throws Exception {
+        create("Website", null).andExpect(status().isCreated());
+        createAsBob("Garden").andExpect(status().isCreated());
+        create("Mobile", null).andExpect(status().isCreated());
+        createAsBob("Kitchen").andExpect(status().isCreated());
+
+        list().andExpect(jsonPath("$[*].name").value(contains("Mobile", "Website")));
+        listAsBob().andExpect(jsonPath("$[*].name").value(contains("Kitchen", "Garden")));
+    }
+
+    @Test
+    @DisplayName("AC-004-08: bob can use the name of one of alice's projects")
+    void acceptsNameOfAnotherUsersProject() throws Exception {
+        create("Website", null).andExpect(status().isCreated());
+
+        createAsBob("Website").andExpect(status().isCreated());
+
+        listAsBob().andExpect(jsonPath("$[*].name").value(contains("Website")));
+    }
+
+    @Test
+    @DisplayName("AC-004-09: bob gets the same 404 for alice's project as for none, and it stays unchanged")
+    void hidesAnotherUsersProject() throws Exception {
+        long alices = createAndGetId("Website", "New company site");
+        String before = listBody();
+        long missing = alices + 1000;
+
+        String change = "{\"name\": \"Changed\"}";
+        assertThat(problemForBob(put(PROJECTS + "/" + alices).content(change), alices))
+                .isEqualTo(problemForBob(put(PROJECTS + "/" + missing).content(change), missing));
+        assertThat(problemForBob(MockMvcRequestBuilders.delete(PROJECTS + "/" + alices), alices))
+                .isEqualTo(problemForBob(MockMvcRequestBuilders.delete(PROJECTS + "/" + missing), missing));
+
+        assertThat(listBody()).isEqualTo(before);
+    }
+
+    private ResultActions createAsBob(String name) throws Exception {
+        return mockMvc.perform(post(PROJECTS).with(BOB).contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(Map.of("name", name))));
+    }
+
+    private ResultActions listAsBob() throws Exception {
+        return mockMvc.perform(get(PROJECTS).with(BOB)).andExpect(status().isOk());
+    }
+
+    /** The answer without the id, which is the only part that may differ. */
+    private String problemForBob(MockHttpServletRequestBuilder request, long id) throws Exception {
+        ResultActions result = mockMvc.perform(request.with(BOB).contentType(MediaType.APPLICATION_JSON));
+        expectNotFound(result);
+        return result.andReturn().getResponse().getContentAsString().replace(String.valueOf(id), "{id}");
     }
 
     @Test

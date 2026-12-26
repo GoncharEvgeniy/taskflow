@@ -32,7 +32,7 @@ docker compose -f deploy/docker/docker-compose.yml up --build -d
 | Create a project at <http://localhost:3000>, then run the command again | It is 1 | AC-003-06 |
 | Create one with the same name, then run the command again | It is still 1 | AC-003-07 |
 | `curl -s localhost:8080/actuator/prometheus \| grep requests_seconds_count` | `POST` lines with status 201 and 409 | AC-003-02 |
-| `curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/actuator/env` | 404 | AC-003-13 |
+| `curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/actuator/env` | 401, because it needs a login | AC-003-13 |
 | `curl -s localhost:3000/actuator/prometheus \| grep -c jvm_` | 0: the public address returns the app's page, not the metrics | Assumption in the spec |
 
 ## 4. Speed

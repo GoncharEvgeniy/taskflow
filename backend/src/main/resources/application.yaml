@@ -1,6 +1,6 @@
+# TaskFlowApplication stops the startup if any setting in capital letters is not set or is blank.
 spring:
   datasource:
-    # TaskFlowApplication stops the startup if any of these is not set or is blank.
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
@@ -8,6 +8,14 @@ spring:
     hibernate:
       # Flyway owns the schema.
       ddl-auto: validate
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The address of the login server that the browser uses, because it is written into every token.
+          issuer-uri: ${OIDC_ISSUER}
+          # Where the backend itself can fetch the keys, for example inside the Docker network.
+          jwk-set-uri: ${OIDC_JWKS}
 
 management:
   endpoints:
