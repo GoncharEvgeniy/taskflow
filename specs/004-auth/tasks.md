@@ -143,8 +143,8 @@ This story needs no new production code: `ProjectService` has limited everything
 - [X] T036 [P] Update `README.md`: the two new passwords in `.env`, signing in as alice or bob, creating the Secret `keycloak-secrets` and reading the passwords from it, that Keycloak restarts mean a new sign-in, that a changed realm file needs a new container, that a rollback removes the login, and that the prod overlay is not ready for real users (research.md sections 1, 2 and 12)
 - [X] T037 [P] Create `deploy/k8s/base/keycloak.yaml` and add it, the realm ConfigMap and the `OIDC_` settings to `deploy/k8s/base/kustomization.yaml`, `deploy/k8s/base/config.yaml` and `deploy/k8s/base/frontend.yaml` (research.md section 12, contracts/login.md). Name each Secret key in the Deployment, so that the pod does not start if one is missing
 - [X] T038 Give the prod overlay its own login addresses (contracts/login.md) in `deploy/k8s/overlays/prod/kustomization.yaml`, and render both overlays with `kubectl kustomize`
-- [ ] T039 Run section 1 of `specs/004-auth/quickstart.md`, then sections 2 to 7 with the projects from T002, and fix any failure. Report the results in the pull request, including speed (SC-001, SC-002), name any check that was not done, and let it close the three issues from T001. The passwords in the browser are typed by you (You)
-- [ ] T040 (You) Release in this order: create `keycloak-secrets` in the cluster, merge, wait until Keycloak is ready, approve the release. Then run section 8 of `specs/004-auth/quickstart.md` (AC-004-26 on the cluster)
+- [X] T039 Run section 1 of `specs/004-auth/quickstart.md`, then sections 2 to 7 with the projects from T002, and fix any failure. Report the results in the pull request, including speed (SC-001, SC-002), name any check that was not done, and let it close the three issues from T001. The passwords in the browser are typed by you (You)
+- [X] T040 (You) Release in this order: create `keycloak-secrets` in the cluster, merge, wait until Keycloak is ready, approve the release. Then run section 8 of `specs/004-auth/quickstart.md` (AC-004-26 on the cluster)
 
 ---
 
