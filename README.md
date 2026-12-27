@@ -9,13 +9,31 @@ Spring Boot 4 backend, React frontend, PostgreSQL, Docker, Kubernetes, GitHub Ac
 
 ## Run
 
-You need Docker. Copy `deploy/docker/.env.example` to `deploy/docker/.env` and set a password in it. Then, from the repository root:
+You need Docker. Copy `deploy/docker/.env.example` to `deploy/docker/.env` and set the three passwords in it. Then, from the repository root:
 
 ```bash
 docker compose -f deploy/docker/docker-compose.yml up --build
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000> and sign in as `alice` or `bob` with the `TEST_USER_PASSWORD` from `.env`. Each sees only their own projects. Projects from before the login belong to alice.
+
+Keycloak, the login server, runs at <http://localhost:8180>. Sign in to its console as `admin` with the `KEYCLOAK_ADMIN_PASSWORD`. It runs in development mode and keeps everything inside its container:
+
+- **A new container starts again from `deploy/k8s/base/keycloak/taskflow-realm.json`.** Everyone has to sign in again, and changes made in the console are gone. The projects stay.
+- **A changed realm file or password needs a new container**, because Keycloak skips a realm that it already has:
+
+  ```bash
+  docker compose -f deploy/docker/docker-compose.yml up -d --force-recreate keycloak
+  ```
+
+- **alice's id in the realm file must never change.** The database refers to it.
+
+A backend started outside Docker also needs these two settings:
+
+```text
+OIDC_ISSUER=http://localhost:8180/realms/taskflow
+OIDC_JWKS=http://localhost:8180/realms/taskflow/protocol/openid-connect/certs
+```
 
 ## Run on Kubernetes
 
@@ -37,6 +55,14 @@ $dbPass = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::
 kubectl -n taskflow create secret generic backend-secrets --from-literal=DB_USERNAME=taskflow --from-literal=DB_PASSWORD=$dbPass
 ```
 
+Create the passwords for the login server once too, one for its user `admin` and one for the test users `alice` and `bob`. Keycloak does not start without them:
+
+```powershell
+$adminPass = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(12))
+$testUserPass = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(12))
+kubectl -n taskflow create secret generic keycloak-secrets --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD=$adminPass --from-literal=TEST_USER_PASSWORD=$testUserPass
+```
+
 Install the [monitoring stack](#monitoring) next. The app's manifests include a ServiceMonitor and an alert, which the cluster does not accept without it.
 
 Deploy by hand (skip this command if you use [Argo CD](#deploy-with-argo-cd)), then wait until every pod is `1/1 Running`:
@@ -46,7 +72,16 @@ kubectl apply -k deploy/k8s/overlays/local
 kubectl -n taskflow get pods -w
 ```
 
-In a separate terminal run as Administrator, start `minikube tunnel` and leave it open. Then open <http://taskflow.localhost>.
+In a separate terminal run as Administrator, start `minikube tunnel` and leave it open. Then open <http://taskflow.localhost> and sign in as `alice` or `bob`. This prints their password; use the key `KC_BOOTSTRAP_ADMIN_PASSWORD` for the user `admin` at <http://keycloak.localhost>:
+
+```powershell
+$b64 = kubectl -n taskflow get secret keycloak-secrets -o jsonpath="{.data.TEST_USER_PASSWORD}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64))
+```
+
+When the Keycloak pod restarts, everyone has to sign in again. The projects stay.
+
+The overlay `deploy/k8s/overlays/prod` is not ready for real users: it would run Keycloak in development mode with the test users, and the realm file does not list its address.
 
 `minikube stop` and `minikube start` keep the cluster and its data. `minikube delete` removes everything, the database included; start again from "Create the cluster" after it.
 
@@ -91,6 +126,7 @@ From then on, change the cluster through Git:
 
 - **Hand edits don't stick.** Argo CD reverts changes made with `kubectl apply` or `kubectl set image`.
 - **Roll back with a revert.** Revert the latest `deploy: <sha>` commit in a pull request and merge it. Argo CD's own rollback doesn't work while auto-sync is on.
+- **Don't roll back to a version from before the login** unless you accept that it has none: everyone who can open it sees and can change alice's projects.
 
 ## Test
 
@@ -98,12 +134,12 @@ You need Java 25, Node 26 and Docker running. The commands are for Git Bash on W
 
 ```bash
 (cd backend && ./mvnw.cmd verify)
-(cd frontend && npm ci && npm run lint && npm test)
+(cd frontend && npm ci && npm run lint && npm test && sh image.test.sh)
 ```
 
 After an API change, run `./mvnw.cmd verify` in backend/, then `npm run gen:api` in frontend/.
 
-For a full walkthrough of the app, see the [projects quickstart](specs/001-projects/quickstart.md).
+For a full walkthrough of the app, see the [projects quickstart](specs/001-projects/quickstart.md) and the [login quickstart](specs/004-auth/quickstart.md).
 
 ## Metrics
 

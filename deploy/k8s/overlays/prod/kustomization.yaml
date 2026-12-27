@@ -16,3 +16,36 @@ patches:
   target:
     kind: Ingress
     name: taskflow
+- patch: |-
+    - { op: replace, path: /spec/rules/0/host, value: keycloak.example.com }
+    - op: add
+      path: /spec/tls
+      value: [{ hosts: [keycloak.example.com], secretName: keycloak-tls }]
+  target:
+    kind: Ingress
+    name: keycloak
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: { name: keycloak }
+    spec:
+      template:
+        spec:
+          containers:
+            - name: keycloak
+              env: [{ name: KC_HOSTNAME, value: "https://keycloak.example.com" }]
+- patch: |-
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: { name: backend-config }
+    data: { OIDC_ISSUER: "https://keycloak.example.com/realms/taskflow" }
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: { name: frontend }
+    spec:
+      template:
+        spec:
+          containers:
+            - name: frontend
+              env: [{ name: OIDC_AUTHORITY, value: "https://keycloak.example.com/realms/taskflow" }]

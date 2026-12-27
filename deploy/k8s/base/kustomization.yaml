@@ -1,8 +1,10 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: taskflow
-resources: [config.yaml, postgres.yaml, backend.yaml, frontend.yaml, ingress.yaml, monitoring.yaml]
+resources: [config.yaml, postgres.yaml, keycloak.yaml, backend.yaml, frontend.yaml, ingress.yaml, monitoring.yaml]
 configMapGenerator:
+  - name: keycloak-realm   # its name changes with the file, so a change restarts Keycloak
+    files: [keycloak/taskflow-realm.json]
   - name: taskflow-dashboards
     files: [dashboards/jvm-micrometer.json, dashboards/taskflow-api.json]
     options:

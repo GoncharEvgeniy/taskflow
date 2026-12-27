@@ -26,20 +26,47 @@ export class ApiError extends Error {
   }
 }
 
+interface Login {
+  /** The token to send now, or undefined if nobody is signed in. */
+  accessToken: () => Promise<string | undefined>
+  /** Called when the API answers 401. */
+  onRefused: () => void
+}
+
+let login: Login | undefined
+
+/** Tells every following request where to get its token. */
+export function setLogin(next: Login | undefined) {
+  login = next
+}
+
+/** Never gives a value, and fails when the signal does. */
+function failure(signal: AbortSignal) {
+  return new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true })
+  })
+}
+
 /** Sends a request and returns its JSON body, or undefined for an empty 204 response. */
 export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   let response: Response
   let problem: Problem
   try {
+    // Starts before the token is there, because that can take a request too. Also limits reading the answer.
+    const signal = AbortSignal.timeout(TIMEOUT_MS)
+    const token = await Promise.race([login?.accessToken(), failure(signal)])
     response = await fetch(url, {
       method,
-      // Also limits reading the answer.
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      ...(body !== undefined && {
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+      signal,
+      ...((token || body !== undefined) && {
+        headers: {
+          ...(token && { Authorization: `Bearer ${token}` }),
+          ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        },
       }),
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     })
+    if (response.status === 401) login?.onRefused()
     if (response.status === 204) return undefined as T
     if (response.ok) return (await response.json()) as T
     if (!response.headers.get('Content-Type')?.startsWith('application/problem+json')) {

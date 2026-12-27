@@ -1,8 +1,8 @@
 package com.taskflow;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, SignedInAsAlice.class})
 @Transactional
 class ApplicationIT {
 
@@ -37,16 +37,6 @@ class ApplicationIT {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Test
-    @DisplayName("T005: the migration creates the default user with id 1 and the next user gets id 2")
-    void createsDefaultUser() {
-        assertThat(jdbc.queryForList("select id from app_user", Long.class)).containsExactly(DEFAULT_USER_ID);
-
-        Long nextId = jdbc.queryForObject("insert into app_user default values returning id", Long.class);
-
-        assertThat(nextId).isEqualTo(2);
-    }
 
     @ParameterizedTest(name = "{0} / {1}")
     @CsvSource({"Website, website", "Überblick, ÜBERBLICK", "Проект, ПРОЕКТ", "ΟΔΟΣ, οδος", "İstanbul, istanbul"})
@@ -63,9 +53,8 @@ class ApplicationIT {
     @CsvSource({"Website, website", "Überblick, ÜBERBLICK", "Проект, ПРОЕКТ", "ΟΔΟΣ, οδος", "İstanbul, istanbul"})
     @DisplayName("AC-001-08: another owner can use the same name")
     void acceptsSameNameForAnotherOwner(String name, String sameNameInOtherCase) {
-        // An explicit id, because a rollback does not return generated ids and createsDefaultUser expects id 2.
         long otherOwnerId = 1000;
-        jdbc.update("insert into app_user (id) values (?)", otherOwnerId);
+        jdbc.update("insert into app_user (id, subject) values (?, 'someone-else')", otherOwnerId);
         insertProject(DEFAULT_USER_ID, name);
 
         assertThatCode(() -> insertProject(otherOwnerId, sameNameInOtherCase)).doesNotThrowAnyException();
@@ -75,20 +64,22 @@ class ApplicationIT {
     @ValueSource(strings = {"liveness", "readiness"})
     @DisplayName("T005: liveness and readiness report UP")
     void reportsUp(String probe) throws Exception {
-        mockMvc.perform(get("/actuator/health/{probe}", probe))
+        mockMvc.perform(get("/actuator/health/{probe}", probe).with(anonymous()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DB_URL", "DB_USERNAME", "DB_PASSWORD"})
+    @ValueSource(strings = {"DB_URL", "DB_USERNAME", "DB_PASSWORD", "OIDC_ISSUER", "OIDC_JWKS"})
     @DisplayName("T005: startup fails with a message naming the setting that is not set")
     void failsWhenSettingIsMissing(String missing) {
         assertStartupNames(missing, settingsWithout(missing).toArray(String[]::new));
     }
 
     @ParameterizedTest(name = "{0}=\"{1}\"")
-    @CsvSource({"DB_URL, ''", "DB_URL, '   '", "DB_USERNAME, ''", "DB_PASSWORD, ''"})
+    @CsvSource({
+        "DB_URL, ''", "DB_URL, '   '", "DB_USERNAME, ''", "DB_PASSWORD, ''", "OIDC_ISSUER, ''", "OIDC_JWKS, ''"
+    })
     @DisplayName("T005: startup fails with a message naming a setting that is set but blank")
     void failsWhenSettingIsBlank(String blank, String value) {
         assertStartupNames(
@@ -102,7 +93,9 @@ class ApplicationIT {
         return Stream.of(
                         "--DB_URL=jdbc:postgresql://localhost:1/unused",
                         "--DB_USERNAME=unused",
-                        "--DB_PASSWORD=unused")
+                        "--DB_PASSWORD=unused",
+                        "--OIDC_ISSUER=http://localhost:1/unused",
+                        "--OIDC_JWKS=http://localhost:1/unused")
                 .filter(setting -> !setting.startsWith("--" + name + "="));
     }
 

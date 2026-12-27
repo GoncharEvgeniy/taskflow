@@ -1,0 +1,3 @@
+# The settings have to exist, but nothing listens here. Tests that check tokens set their own.
+OIDC_ISSUER: http://localhost:1/unused
+OIDC_JWKS: http://localhost:1/unused

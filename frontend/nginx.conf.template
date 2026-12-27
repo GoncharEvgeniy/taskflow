@@ -6,6 +6,13 @@ server {
         proxy_pass ${BACKEND_URL};
     }
 
+    # Tells the app where to sign in, so that one image works in every environment.
+    location = /config.json {
+        default_type application/json;
+        add_header Cache-Control "no-cache";
+        return 200 '{"authority":"${OIDC_AUTHORITY}"}';
+    }
+
     # These file names change with their content, so a missing one is an error and not a page of the app.
     location /assets/ {
         try_files $uri =404;

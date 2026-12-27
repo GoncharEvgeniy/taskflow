@@ -25,16 +25,35 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/taskflow
       DB_USERNAME: taskflow
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # The browser's address for Keycloak, which is also in every token. The keys are fetched inside the Docker network.
+      OIDC_ISSUER: http://localhost:8180/realms/taskflow
+      OIDC_JWKS: http://keycloak:8180/realms/taskflow/protocol/openid-connect/certs
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
 
+  # Development mode: everything is kept inside the container, and a new container starts again from the realm file.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?must be set in deploy/docker/.env, see .env.example}
+      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD:?must be set in deploy/docker/.env, see .env.example}
+      KC_HTTP_PORT: 8180
+      KC_HOSTNAME: http://localhost:8180
+    ports:
+      - "127.0.0.1:8180:8180"
+    volumes:
+      - ../k8s/base/keycloak:/opt/keycloak/data/import:ro
+
   frontend:
     build: ../../frontend
     environment:
       BACKEND_URL: http://backend:8080
+      OIDC_AUTHORITY: http://localhost:8180/realms/taskflow
     ports:
       - "127.0.0.1:3000:8080"
     depends_on:

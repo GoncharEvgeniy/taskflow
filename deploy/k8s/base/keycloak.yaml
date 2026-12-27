@@ -1,0 +1,63 @@
+# Development mode: accounts, sessions and signing keys live inside the container, and a new pod starts again from the
+# realm file. Everyone then has to sign in again, but keeps their projects.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: keycloak }
+spec:
+  replicas: 1                      # a second one would have its own signing keys
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: keycloak } }
+  template:
+    metadata: { labels: { app: keycloak } }
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8
+          args: [start-dev, --import-realm]
+          ports: [{ containerPort: 8080 }, { containerPort: 9000 }]
+          env:
+            - { name: KC_HOSTNAME, value: "http://keycloak.localhost" }   # written into every token
+            - { name: KC_PROXY_HEADERS, value: xforwarded }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin }
+            # Each key is named, so that the pod does not start if one is missing.
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-secrets, key: KC_BOOTSTRAP_ADMIN_PASSWORD } }
+            - name: TEST_USER_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-secrets, key: TEST_USER_PASSWORD } }
+          startupProbe:
+            httpGet: { path: /health/started, port: 9000 }
+            failureThreshold: 60
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: 9000 }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 9000 }
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          volumeMounts: [{ name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }]
+      volumes: [{ name: realm, configMap: { name: keycloak-realm } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: keycloak }
+spec:
+  selector: { app: keycloak }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: keycloak }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: keycloak.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: keycloak, port: { number: 8080 } } }

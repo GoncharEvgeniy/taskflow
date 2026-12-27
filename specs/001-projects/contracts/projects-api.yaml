@@ -7,6 +7,8 @@ info:
     OpenAPI document, which must match this one.
 servers:
   - url: /api/v1
+security:
+  - bearerAuth: []
 paths:
   /projects:
     get:
@@ -21,6 +23,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ProjectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/UnexpectedError"
     post:
@@ -42,6 +46,8 @@ paths:
                 $ref: "#/components/schemas/ProjectResponse"
         "400":
           $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/NameTaken"
         "500":
@@ -71,6 +77,8 @@ paths:
                 $ref: "#/components/schemas/ProjectResponse"
         "400":
           $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -86,11 +94,19 @@ paths:
           description: Project deleted
         "400":
           $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/UnexpectedError"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An access token from the login server. See specs/004-auth/contracts/login.md
   requestBodies:
     Project:
       required: true
@@ -165,6 +181,16 @@ components:
             errors:
               - field: name
                 message: Name is required
+    Unauthorized:
+      description: The access token is missing or not valid
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            title: Unauthorized
+            status: 401
+            detail: Please sign in again.
     NotFound:
       description: The project does not exist or belongs to another user
       content:

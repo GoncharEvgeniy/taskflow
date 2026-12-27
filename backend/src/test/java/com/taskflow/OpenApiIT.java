@@ -1,6 +1,7 @@
 package com.taskflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Compares the generated OpenAPI document with the design contract. Wording and examples may differ. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, SignedInAsAlice.class})
 class OpenApiIT {
 
     private static final Path CONTRACT = Path.of("../specs/001-projects/contracts/projects-api.yaml");
@@ -58,7 +59,7 @@ class OpenApiIT {
         try (Reader reader = Files.newBufferedReader(CONTRACT)) {
             expected = operations(new Yaml().load(reader), BASE_PATH);
         }
-        String json = mockMvc.perform(get("/v3/api-docs"))
+        String json = mockMvc.perform(get("/v3/api-docs").with(anonymous()))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -102,11 +103,21 @@ class OpenApiIT {
         assertThat(actual.get(operation).get("responses")).isEqualTo(expected.get(operation).get("responses"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "get /api/v1/projects", "post /api/v1/projects", "put /api/v1/projects/{id}", "delete /api/v1/projects/{id}"
+    })
+    @DisplayName("AC-004-10: an operation needs the same login as in the contract")
+    void hasTheContractLogin(String operation) {
+        assertThat(expected.get(operation).get("security")).isNotEqualTo(Set.of());
+        assertThat(actual.get(operation).get("security")).isEqualTo(expected.get(operation).get("security"));
+    }
+
     /** CI turns this file into frontend/src/api/types.ts and fails if the committed file differs. */
     @Test
     @DisplayName("writes the document to target/openapi.json for the frontend type check")
     void writesTheDocumentForTheFrontend() throws Exception {
-        String json = mockMvc.perform(get("/v3/api-docs"))
+        String json = mockMvc.perform(get("/v3/api-docs").with(anonymous()))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -126,10 +137,21 @@ class OpenApiIT {
                 List<Object> parameters = new ArrayList<>(list(map(item).get("parameters")));
                 parameters.addAll(list(map(value).get("parameters")));
                 operation.put("parameters", normalize(document, parameters));
+                operation.put("security", logins(document, map(value)));
                 operations.put(method + " " + basePath + path, operation);
             }
         }));
         return operations;
+    }
+
+    /** The ways to log in that an operation accepts, without the names the document gives them. */
+    private static Set<Object> logins(Map<String, Object> document, Map<String, Object> operation) {
+        // An operation without its own rule follows the document's.
+        Object rules = operation.getOrDefault("security", document.get("security"));
+        Set<Object> logins = new HashSet<>();
+        list(rules).forEach(rule -> map(rule).keySet().forEach(name ->
+                logins.add(normalize(document, resolve(document, "#/components/securitySchemes/" + name)))));
+        return logins;
     }
 
     private static Object normalize(Map<String, Object> document, Object node) {

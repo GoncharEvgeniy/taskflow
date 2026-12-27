@@ -2,6 +2,7 @@ package com.taskflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,7 +32,7 @@ import org.springframework.test.web.servlet.ResultActions;
 /** Compares numbers before and after a call, because the tests share one application and its counters. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, SignedInAsAlice.class})
 class MetricsIT {
 
     private static final String PROJECTS = "/api/v1/projects";
@@ -57,7 +58,7 @@ class MetricsIT {
     @Test
     @DisplayName("AC-003-01: the metrics are readable without a login, in the Prometheus text format")
     void publishesMetrics() throws Exception {
-        mockMvc.perform(get("/actuator/prometheus"))
+        mockMvc.perform(get("/actuator/prometheus").with(anonymous()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN));
 
@@ -114,6 +115,16 @@ class MetricsIT {
         mockMvc.perform(get(PROJECTS)).andExpect(status().isInternalServerError());
 
         assertThat(sum(REQUESTS, request("GET", PROJECTS, 500)) - failed).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("AC-003-02: a request without a valid login is counted by method and status, under no path")
+    void countsRequestsWithoutLogin() throws Exception {
+        double refused = sum(REQUESTS, request("GET", "UNKNOWN", 401));
+
+        mockMvc.perform(get(PROJECTS).with(anonymous())).andExpect(status().isUnauthorized());
+
+        assertThat(sum(REQUESTS, request("GET", "UNKNOWN", 401)) - refused).isEqualTo(1);
     }
 
     @Test
@@ -219,7 +230,7 @@ class MetricsIT {
     }
 
     private String metrics() throws Exception {
-        return mockMvc.perform(get("/actuator/prometheus"))
+        return mockMvc.perform(get("/actuator/prometheus").with(anonymous()))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
