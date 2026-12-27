@@ -7,6 +7,7 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
       "redirectUris": ["http://localhost:5173/", "http://localhost:3000/", "http://taskflow.localhost/"],
       "webOrigins": ["http://localhost:5173", "http://localhost:3000", "http://taskflow.localhost"],
       "attributes": {

@@ -22,6 +22,7 @@ Versions were checked on Maven Central, the npm registry and Quay on this date. 
 - **Redirect addresses**: The exact addresses of the app, without wildcards: ports 5173 and 3000 on `localhost`, and `taskflow.localhost`.
 - **Web origins**: The same three addresses. The browser calls Keycloak from the app's page to get and renew tokens, and blocks the answer if Keycloak does not allow that page. A test client is not a browser and would not notice, so `KeycloakIT` checks the header for it.
 - **Users need an email and a full name**, otherwise Keycloak asks for them at the first sign-in.
+- **Full scope allowed** is off for our client. By default, Keycloak would put all roles of a user into its tokens. We use no roles, and Keycloak 26.8 warns that the default is deprecated.
 - **After a change to the file**, the container must be recreated. Keycloak skips a realm that already exists.
 - **Left out**: the role `user` and the client `k6`. No requirement needs them.
 

@@ -95,6 +95,15 @@ class KeycloakIT {
     }
 
     @Test
+    @DisplayName("Keycloak has no warning about our client, such as a deprecated setting in the realm file")
+    void hasNoWarningAboutClient() throws Exception {
+        new Browser().signIn("alice");
+
+        assertThat(KEYCLOAK.getLogs().lines().filter(line -> line.contains("WARN")))
+                .noneMatch(line -> line.contains("taskflow-frontend"));
+    }
+
+    @Test
     @DisplayName("AC-004-24, AC-004-28: after Keycloak was set up from the realm file, alice has the older projects")
     void keepsProjectsOfAlice() throws Exception {
         jdbc.update("insert into project (owner_id, name, created_at) values (1, 'Website', now())");
